@@ -1,4 +1,5 @@
-/* Demo de diseño: panal. Los gorros son celdas y el resto del dibujo sale de ahí. */
+/* Aspecto de la app: panal. app.css pone la estructura y este fichero, los colores y las formas.
+   Los gorros son celdas y el resto del dibujo sale de ahí. */
 @font-face { font-family: Oxanium; font-weight: 600; font-display: swap; src: url(../fonts/oxanium-latin-600-normal.woff2) format("woff2"); }
 @font-face { font-family: Oxanium; font-weight: 700; font-display: swap; src: url(../fonts/oxanium-latin-700-normal.woff2) format("woff2"); }
 @font-face { font-family: Oxanium; font-weight: 800; font-display: swap; src: url(../fonts/oxanium-latin-800-normal.woff2) format("woff2"); }
@@ -37,7 +38,9 @@ input::placeholder { color: var(--mute); }
 /* Gorro = celda */
 .cap, .cap.a, .cap.b, .cap.gk { clip-path: var(--hex); border: 0; border-radius: 0; width: 1.95em; height: 2.15em; font-weight: 700; }
 .cap.a { background: var(--home); color: var(--on-home); } .cap.b { background: var(--away); color: #fff; } .cap.gk { background: var(--keeper); color: #fff; }
-:root[data-theme=light] .cap.a { background: #0a1d25; color: #fff; }
+:root[data-theme=light] .cap.a { position: relative; isolation: isolate; background: #5f7f8b; }
+:root[data-theme=light] .cap.a::before { content: ""; position: absolute; inset: 1.5px; z-index: -1; clip-path: var(--hex); background: #fff; }
+:root[data-theme=light] .capb .cap.a::before { content: none; }
 
 /* Cabecera del partido */
 .hud { grid-column: 1 / -1; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 5px 8px; }
@@ -148,7 +151,7 @@ body:has(.live) #toast { font-size: .88rem; max-width: min(36vw, 480px); }
   .top small { font-size: .8rem; line-height: 1.15; } .page .bar .score b { font-size: 1.5rem; }
 }
 
-/* Ajustes que pisan reglas más concretas del diseño actual */
+/* Ajustes que pisan reglas más concretas de app.css */
 .pool .yellow { clip-path: none; }
 .caps .capb .cap.cap { background: none; }
 .core .time small { color: var(--aqua); font-size: 1rem; }

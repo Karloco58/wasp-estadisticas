@@ -42,7 +42,7 @@ export function liveView(m, { render, go }) {
       : button(null, '?', 'Rival');
     return `<section class="caps t${team} ${tracked(team) ? '' : 'slim'} ${asking ? 'asking' : ''}">
       <h2><span>${esc(teamName(m, team))}</span>${tracked(team) ? `<button type="button" class="sq ${m.only === team ? 'on' : 'ghost'}" data-act="pin" data-team="${team}" aria-pressed="${m.only === team}" aria-label="Tomar datos solo de ${esc(teamName(m, team))}">${icon('push-pin')}</button>` : ''}</h2>
-      <div class="grid">${grid}</div></section>`;
+      <div class="grid ${sel?.team === team ? 'has-sel' : ''}">${grid}</div></section>`;
   }
 
   const actionButton = (b) => `<button type="button" class="act ${b.tone || ''} ${b.wide ? 'wide' : ''} ${b.main ? 'main' : ''}" ${b.step ? `data-act="step" data-step="${b.step}"` : `data-act="action" data-type="${b.type}" data-mirror="${b.mirror ? 1 : ''}"`} aria-label="${esc(b.full || b.label)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`;
@@ -104,10 +104,12 @@ export function liveView(m, { render, go }) {
   function html() {
     const [a, b] = score(m);
     return `<div class="live ${m.only === null ? '' : `only${m.only}`}">
-      <header class="bar">
+      <header class="hud">
         <button type="button" class="ghost sq" data-act="home" aria-label="Volver a los partidos">${icon('arrow-left')}</button>
-        <div class="score" aria-label="Marcador"><span class="tn">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="tn">${esc(teamName(m, 1))}</span></div>
-        <div class="clock"><button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${clockButton()}</div>
+        <div class="side a"><span class="tn">${esc(teamName(m, 0))}</span><b>${a}</b></div>
+        <div class="core"><button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${clockButton()}
+          <div class="parts" aria-label="${m.period}ª parte de ${m.periods}">${Array.from({ length: m.periods }, (_, i) => `<i ${i + 1 === m.period ? 'id="part"' : ''} style="--f:${i + 1 < m.period ? 1 : i + 1 > m.period ? 0 : 1 - remaining(m) / m.periodSeconds}"></i>`).join('')}</div></div>
+        <div class="side b"><b>${b}</b><span class="tn">${esc(teamName(m, 1))}</span></div>
         <div class="tools">
           <button type="button" class="ghost sq" data-act="undo" ${m.events.length ? '' : 'disabled'} aria-label="Deshacer la última acción">${icon('arrow-counter-clockwise')}</button>
           <button type="button" class="sq ${m.field ? 'on' : 'ghost'}" data-act="field" aria-pressed="${m.field}" aria-label="Marcar el sitio en el campo">${icon('map-pin')}</button>
@@ -236,6 +238,7 @@ export function liveView(m, { render, go }) {
     const left = remaining(m);
     const el = document.getElementById('time');
     if (el) el.textContent = fmtTime(left);
+    document.getElementById('part')?.style.setProperty('--f', 1 - left / m.periodSeconds);
     if (left <= 0) {
       stopClock(m);
       navigator.vibrate?.([200, 100, 200]);

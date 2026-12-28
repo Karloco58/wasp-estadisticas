@@ -1,3 +1,4 @@
+import { loadTheme } from './theme.js';
 import { loadMatch, loadTeam, setErrorHandler } from './store.js';
 import { homeView } from './home.js';
 import { liveView } from './live.js';
@@ -64,6 +65,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
   if (view.title === 'Partidos') render();
 });
 
+loadTheme();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = (worker) => {

@@ -1,3 +1,4 @@
+import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam } from './squad.js';
 import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
@@ -5,10 +6,10 @@ import { importFile, shareBackup, shareMatch } from './share.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 const day = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 export function homeView({ render, go, app }) {
   function install() {
@@ -42,12 +43,16 @@ export function homeView({ render, go, app }) {
 
   function html() {
     const list = listMatches();
-    return `<div class="home"><div class="hero"><div class="hero-in">
-        <img src="img/wasp-completo.png" alt="WASP, Waterpolo Amateur Spain" width="640" height="720">
-        <div><h1>Estadísticas de waterpolo</h1>
-          <button type="button" class="yellow big" data-act="new">${icon('plus')}Nuevo partido</button>
-          <button type="button" class="ghost" data-act="import">${icon('download-simple')}Importar partido</button>${install()}
-          <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div></div></div>
+    const live = list.find((m) => !m.finished);
+    const night = getTheme() !== 'light';
+    return `<div class="home"><header class="top"><span class="mark"><img src="img/avispa.png" alt=""></span><b>WASP</b><small>Waterpolo Amateur Spain</small>
+        <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
+      <section class="hero"><div class="intro"><h1>Estadísticas de waterpolo</h1>
+          <div class="row"><button type="button" class="yellow big" data-act="new">${icon('plus')}Nuevo partido</button>
+          <button type="button" class="ghost big" data-act="import">${icon('download-simple')}Importar</button></div>${install()}
+          ${live ? `<button type="button" class="resume" data-act="open" data-id="${live.id}"><small>En juego, ${live.period}ª parte</small><span>${esc(teamName(live, 0))}</span><b>${score(live).join(' - ')}</b><span>${esc(teamName(live, 1))}</span><em>Seguir ${icon('caret-right')}</em></button>` : ''}
+          <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div>
+        <div class="crest"><img src="img/wasp-completo.png" alt="WASP, Waterpolo Amateur Spain" width="640" height="720"></div></section>
       ${app.updateReady ? `<div class="update"><span>Hay una versión nueva de la app.</span><button type="button" class="primary" data-act="update">Actualizar</button></div>` : ''}
       <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
         ${tab === 'equipos' ? teams() : list.length ? `<ul>${list.map((m) => {
@@ -124,6 +129,9 @@ export function homeView({ render, go, app }) {
   }
 
   const acts = {
+    theme: () => { setTheme(getTheme() === 'light' ? 'dark' : 'light'); render(); },
+    install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
+    update: () => app.applyUpdate(),
     new: newMatch,
     newteam: newTeam,
     tab: (el) => { tab = el.dataset.v; render(); },
@@ -132,8 +140,6 @@ export function homeView({ render, go, app }) {
     backup: shareBackup,
     open: (el) => go(loadMatch(el.dataset.id).finished ? `p/${el.dataset.id}/datos` : `p/${el.dataset.id}`),
     options: (el) => options(el.dataset.id),
-    install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
-    update: () => app.applyUpdate(),
   };
   return {
     title: 'Partidos',
