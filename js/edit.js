@@ -74,9 +74,15 @@ export function editEvent(m, ev, done) {
 
 export function editClock(m, done) {
   let timer;
+  let before = null; // parte y reloj de antes de cambiar de parte, por si fue sin querer
+  const back = () => { Object.assign(m, before); before = null; };
   const s = sheet({
     title: 'Reloj',
-    onClose: () => { clearInterval(timer); done(); },
+    onClose: () => {
+      clearInterval(timer);
+      done();
+      if (before) toast(`Ahora es la ${m.period}ª parte`, { label: 'Deshacer', run: () => { back(); done(); } });
+    },
     render: () => `<div class="clock-edit">
         <button type="button" class="ghost" data-act="add" data-n="-10">−10 s</button>
         <button type="button" class="ghost" data-act="add" data-n="-1">−1 s</button>
@@ -84,12 +90,16 @@ export function editClock(m, done) {
         <button type="button" class="ghost" data-act="add" data-n="1">+1 s</button>
         <button type="button" class="ghost" data-act="add" data-n="10">+10 s</button></div>
       <div class="row center"><button type="button" class="primary" data-act="toggle">${m.clock.running ? `${icon('pause')}Parar` : `${icon('play')}Arrancar`}</button>
-        <button type="button" class="ghost" data-act="reset">Volver a ${fmtTime(m.periodSeconds)}</button></div>
+        ${before ? `<button type="button" class="ghost" data-act="back">${icon('arrow-counter-clockwise')}Volver a la ${before.period}ª, ${fmtTime(remaining(before))}</button>` : `<button type="button" class="ghost" data-act="reset">Volver a ${fmtTime(m.periodSeconds)}</button>`}</div>
       <div class="form cols"><label>Poner un tiempo exacto<input name="exact" inputmode="numeric" placeholder="5:42" autocomplete="off"></label>
         <label>Parte<select name="period">${periodOptions(m, m.period)}</select></label></div>
       <p class="hint">Al cambiar de parte el reloj vuelve a ${fmtTime(m.periodSeconds)} y se queda parado.</p>`,
     change: (el) => {
-      if (el.name === 'period') goToPeriod(m, Number(el.value));
+      if (el.name === 'period') {
+        before ??= { period: m.period, clock: { ...m.clock }, swapped: m.swapped };
+        if (Number(el.value) === before.period) back();
+        else goToPeriod(m, Number(el.value));
+      }
       if (el.name === 'exact' && el.value.trim()) {
         const t = parseTime(el.value);
         if (t === null) { toast('Escribe el tiempo así: 5:42'); return; }
@@ -101,6 +111,7 @@ export function editClock(m, done) {
     act: (name, el) => {
       if (name === 'add') setClock(m, remaining(m) + Number(el.dataset.n));
       if (name === 'reset') setClock(m, m.periodSeconds);
+      if (name === 'back') back();
       if (name === 'toggle') (m.clock.running ? stopClock : startClock)(m);
       s.paint();
     },

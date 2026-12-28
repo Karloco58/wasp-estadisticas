@@ -1,7 +1,7 @@
 // Guarda la app entera en el dispositivo para que funcione sin internet.
 // Las dos líneas siguientes las genera tools/build-sw.mjs.
-const VERSION = '6add5087712a';
-const FILES = ["./","index.html","manifest.webmanifest","css/app.css","css/skin.css","js/app.js","js/awake.js","js/coach.js","js/demo-training.js","js/demo.js","js/edit.js","js/home.js","js/icons.js","js/live.js","js/model.js","js/pair.js","js/parts.js","js/pool.js","js/roster.js","js/share.js","js/squad.js","js/stats.js","js/store.js","js/tables.js","js/team.js","js/theme.js","js/training.js","js/ui.js","fonts/barlow-latin-400-normal.woff2","fonts/barlow-latin-500-normal.woff2","fonts/barlow-latin-600-normal.woff2","fonts/oxanium-latin-600-normal.woff2","fonts/oxanium-latin-700-normal.woff2","fonts/oxanium-latin-800-normal.woff2","img/apple-touch-icon.png","img/avispa.png","img/favicon-32.png","img/icono-192.png","img/icono-512.png","img/icono-maskable-512.png","img/wasp-completo.png"];
+const VERSION = 'aba0ba6dc7ad';
+const FILES = ["./","index.html","manifest.webmanifest","css/app.css","css/skin.css","js/app.js","js/awake.js","js/coach.js","js/demo-training.js","js/demo.js","js/edit.js","js/home.js","js/icons.js","js/live.js","js/model.js","js/pair.js","js/parts.js","js/pool.js","js/roster.js","js/share.js","js/squad.js","js/stats.js","js/store.js","js/summary.js","js/tables.js","js/team.js","js/theme.js","js/training.js","js/ui.js","fonts/barlow-latin-400-normal.woff2","fonts/barlow-latin-500-normal.woff2","fonts/barlow-latin-600-normal.woff2","fonts/oxanium-latin-600-normal.woff2","fonts/oxanium-latin-700-normal.woff2","fonts/oxanium-latin-800-normal.woff2","img/apple-touch-icon.png","img/avispa.png","img/favicon-32.png","img/icono-192.png","img/icono-512.png","img/icono-maskable-512.png","img/wasp-completo.png"];
 const CACHE = `wasp-${VERSION}`;
 
 self.addEventListener('install', (e) => {
@@ -14,7 +14,19 @@ self.addEventListener('activate', (e) => {
 });
 // La versión nueva espera a que js/app.js dé paso (en el inicio): nunca cambia a mitad de partido.
 self.addEventListener('message', (e) => { if (e.data === 'actualizar') self.skipWaiting(); });
+// Fichero que llega por el menú de compartir del móvil: se guarda y lo abre js/app.js.
+async function receive(request) {
+  const box = await caches.open('recibido');
+  await box.delete('fichero');
+  const file = (await request.formData()).get('fichero');
+  if (file instanceof File) await box.put('fichero', new Response(file));
+  return Response.redirect('./?recibido=1', 303);
+}
 self.addEventListener('fetch', (e) => {
+  if (e.request.method === 'POST' && new URL(e.request.url).pathname.endsWith('/recibir')) {
+    e.respondWith(receive(e.request).catch(() => Response.redirect('./?recibido=1', 303)));
+    return;
+  }
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });

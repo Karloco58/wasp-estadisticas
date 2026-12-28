@@ -1,6 +1,6 @@
 // Los partidos viven en el almacenamiento del navegador, una entrada por partido.
 // Se escribe en cada toque, así que cerrar la app a medias no pierde nada.
-import { normalizeMatch } from './model.js';
+import { normalizeMatch, remaining } from './model.js';
 import { normalizeTeam, sidesOf } from './squad.js';
 import { normalizeTraining } from './training.js';
 import { WASP_TEAM, demoTrainings, waspTeam } from './demo-training.js';
@@ -21,8 +21,22 @@ function write(key, value) {
   }
 }
 
-export function saveMatch(m) {
-  m.updatedAt = Date.now();
+/* La misma app abierta en dos ventanas: lo que se quedó antiguo en una ya no se guarda. */
+const stale = new WeakSet();
+export const discard = (item) => stale.add(item);
+/** Clave de lo que está abierto en pantalla, para saber si otra ventana lo cambia. */
+export const keyOf = (item) => ({ 'wasp-equipo': TEAM, 'wasp-entrenamiento': TRAINING }[item.format] || PREFIX) + item.id;
+/** ¿Lo guardado es distinto de lo que hay en pantalla? */
+export function changedElsewhere(item) {
+  try {
+    const raw = localStorage.getItem(keyOf(item));
+    return raw !== null && JSON.parse(raw).updatedAt !== item.updatedAt;
+  } catch { return false; }
+}
+
+export function saveMatch(m, touch = true) {
+  if (stale.has(m)) return false;
+  if (touch) m.updatedAt = Date.now();
   return write(PREFIX + m.id, m);
 }
 
@@ -44,6 +58,38 @@ export function listMatches() {
     // El ejemplo va siempre al final, detrás de los partidos propios.
     .sort((a, b) => (a.id === DEMO_ID) - (b.id === DEMO_ID) || b.createdAt - a.createdAt);
 }
+
+/** Alguna parte se está jugando ahora mismo. Un reloj olvidado que ya llegó a cero no cuenta. */
+export const clockRunning = () => listMatches().some((m) => m.clock.running && !m.finished && remaining(m) > 0);
+
+/** Lo guardado que no se puede abrir: [{ key, raw }]. */
+export function listDamaged() {
+  const read = [[PREFIX, normalizeMatch], [TEAM, normalizeTeam], [TRAINING, normalizeTraining]];
+  return Object.keys(localStorage).flatMap((key) => {
+    const kind = read.find(([p]) => key.startsWith(p));
+    if (!kind) return [];
+    const raw = localStorage.getItem(key);
+    try { if (kind[1](JSON.parse(raw))) return []; } catch { /* dañado */ }
+    return [{ key, raw }];
+  });
+}
+export const removeDamaged = (items) => items.forEach(({ key }) => localStorage.removeItem(key));
+
+/* Copia de seguridad: cuándo se hizo la última y qué hay nuevo desde entonces */
+const COPY = 'wasp:copia';
+const LATER = 'wasp:copia-luego';
+const mark = (key, value) => { try { localStorage.setItem(key, String(value)); } catch (err) { console.error(err); } };
+export const lastCopy = () => Number(localStorage.getItem(COPY)) || 0;
+export const markCopied = (at = Date.now()) => mark(COPY, at);
+export const remindLater = (now = Date.now()) => mark(LATER, now + 3 * 864e5);
+export function uncopied(matches, trainings) {
+  const since = lastCopy();
+  return {
+    matches: matches.filter((m) => m.finished && !isPristineDemo(m) && m.updatedAt > since).length,
+    trainings: trainings.filter((t) => !t.demo && t.shots.length && t.updatedAt > since).length,
+  };
+}
+export const reminderDue = (now = Date.now()) => now >= (Number(localStorage.getItem(LATER)) || 0);
 
 export const deleteMatch = (id) => localStorage.removeItem(PREFIX + id);
 
@@ -90,6 +136,7 @@ function readTeam(key) {
   try { return normalizeTeam(JSON.parse(localStorage.getItem(key))); } catch (err) { console.error(err); return null; }
 }
 export function saveTeam(team, touch = true) {
+  if (stale.has(team)) return false;
   if (touch) team.updatedAt = Date.now();
   return write(TEAM + team.id, team);
 }
@@ -104,6 +151,7 @@ export function loadTraining(id) {
   try { return normalizeTraining(JSON.parse(localStorage.getItem(TRAINING + id))); } catch (err) { console.error(err); return null; }
 }
 export function saveTraining(t, touch = true) {
+  if (stale.has(t)) return false;
   if (touch) t.updatedAt = Date.now();
   return write(TRAINING + t.id, t);
 }

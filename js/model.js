@@ -38,7 +38,8 @@ export const ACTIONS = {
 // el segundo protagonista (quien provoca, bloquea o para); falta saber qué rival la hizo.
 export const BUTTONS = {
   attack: [
-    { step: 'shot', label: 'Tiro', icon: 'volleyball', main: true },
+    { type: 'goal', label: 'Gol', icon: 'volleyball', main: true },
+    { step: 'shot', label: 'Tiro', icon: 'target' },
     { step: 'pen', label: 'Tira penalti', icon: 'crosshair-simple' },
     { type: 'excl', mirror: true, label: 'Provoca expulsión', icon: 'timer' },
     { type: 'penFoul', mirror: true, label: 'Provoca penalti', icon: 'warning' },
@@ -116,6 +117,7 @@ export function startClock(m, now = Date.now()) {
   if (m.clock.remaining <= 0) return;
   m.clock.startedAt = now;
   m.clock.running = true;
+  m.finished = false; // si el reloj corre, el partido se está jugando
 }
 export function stopClock(m, now = Date.now()) {
   m.clock.remaining = remaining(m, now);
@@ -132,7 +134,8 @@ export const fmtTime = (s) => {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 export function parseTime(text) {
-  const r = /^\s*(\d{1,2})(?:[:.,](\d{1,2}))?\s*$/.exec(text);
+  // Sin separador también vale: muchos teclados numéricos no traen los dos puntos.
+  const r = /^\s*(\d{1,2})(\d{2})\s*$/.exec(text) || /^\s*(\d{1,2})(?:[:.,](\d{1,2}))?\s*$/.exec(text);
   if (!r || Number(r[2] || 0) > 59) return null;
   return Number(r[1]) * 60 + Number(r[2] || 0);
 }

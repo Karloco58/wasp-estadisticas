@@ -1,6 +1,6 @@
 import { loadTheme } from './theme.js';
-import { listMatches, loadMatch, loadTeam, loadTraining, seedDemo, setErrorHandler } from './store.js';
-import { homeView } from './home.js';
+import { changedElsewhere, clockRunning, discard, keyOf, loadMatch, loadTeam, loadTraining, seedDemo, setErrorHandler } from './store.js';
+import { homeView, openFile } from './home.js';
 import { liveView } from './live.js';
 import { rosterView } from './roster.js';
 import { statsView } from './stats.js';
@@ -11,6 +11,7 @@ import { toast } from './ui.js';
 const root = document.getElementById('app');
 const app = { installPrompt: null, updateReady: false, applyUpdate: () => {} };
 let view = null;
+let open = null; // partido, equipo o entrenamiento que está en pantalla
 
 const go = (path) => { location.hash = `#/${path}`; };
 
@@ -46,6 +47,7 @@ function route() {
   else if (sub === 'datos') view = statsView(m, ctx);
   else if (sub === 'equipos') view = rosterView(m, ctx);
   else view = liveView(m, ctx);
+  open = m || team || training;
   document.title = `${view.title} · WASP Estadísticas`;
   render();
   view.mount?.();
@@ -64,6 +66,19 @@ root.addEventListener('change', (e) => view.change?.(e.target));
 window.addEventListener('hashchange', route);
 setErrorHandler(() => toast('No queda espacio: comparte y borra algún partido antiguo.'));
 
+/* La app abierta en dos ventanas: si la otra cambia lo que hay aquí, se vuelve a leer antes de seguir. */
+function refresh() {
+  if (open && changedElsewhere(open)) {
+    discard(open);
+    route();
+    toast('Puesto al día: también está abierto en otra ventana');
+  }
+}
+window.addEventListener('storage', (e) => {
+  if (open) { if (e.key === keyOf(open)) refresh(); } else if (e.key?.startsWith('wasp:') && !document.querySelector('dialog[open]')) render();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   app.installPrompt = e;
@@ -74,12 +89,24 @@ loadTheme();
 seedDemo();
 route();
 
+/* Fichero enviado a la app desde WhatsApp u otra: sw.js lo deja en esta caché y abre con «?recibido». */
+async function receive() {
+  if (!new URLSearchParams(location.search).has('recibido')) return;
+  const box = await caches.open('recibido');
+  const res = await box.match('fichero');
+  if (res) await openFile(new File([await res.blob()], 'recibido.txt'), { render, go });
+  else toast('No ha llegado ningún fichero. Prueba con «Importar».');
+  await box.delete('fichero');
+  history.replaceState(null, '', location.pathname + location.hash);
+}
+receive().catch((err) => { console.error(err); toast('No se ha podido abrir. Prueba con «Importar».'); });
+
 /* Actualización: con internet, la app se pone al día sola al abrirla. Solo recarga desde el inicio
    y sin ningún reloj en marcha; si pilla a alguien en un partido, espera a que vuelva al inicio. */
 const UPDATED = 'wasp:actualizada';
 function tryUpdate() {
   if (!app.updateReady || view.title !== 'Partidos' || document.querySelector('dialog[open]')) return;
-  if (listMatches().some((m) => m.clock.running && !m.finished)) render(); // queda el aviso con su botón
+  if (clockRunning()) render(); // queda el aviso con su botón
   else app.applyUpdate();
 }
 if ('serviceWorker' in navigator) {

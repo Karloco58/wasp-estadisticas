@@ -1,17 +1,27 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam, fixedKeepers } from './squad.js';
-import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, loadMatch, loadTeam, putDemo, putDemoTrainings, saveMatch, saveTeam } from './store.js';
+import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, lastCopy, listDamaged, loadMatch, loadTeam, remindLater, reminderDue, removeDamaged, uncopied, putDemo, putDemoTrainings, saveMatch, saveTeam } from './store.js';
 import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
 import { day, groupName, keepersSheet, newTraining } from './coach.js';
 import { KINDS, groupOf, rateOf, tally } from './training.js';
-import { importFile, shareBackup, shareMatch } from './share.js';
+import { importFile, saveDamaged, shareBackup, shareMatch } from './share.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
 
 let allTrainings = false;
 let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/** Importa un fichero, elegido aquí o recibido desde otra app, y abre lo que traiga. */
+export const openFile = (file, { render, go }) => importFile(file, (m, t, count) => {
+  if (t) tab = 'entreno';
+  if (m) go(`p/${m.id}/datos`);
+  else if (t && count === 1) go(`t/${t.id}/datos`);
+  else render();
+});
+
+const many = (n, one, more) => (n ? `${n} ${n === 1 ? one : more}` : '');
 
 export function homeView({ render, go, app }) {
   function install() {
@@ -58,6 +68,16 @@ export function homeView({ render, go, app }) {
     };
   }
 
+  function notices(list) {
+    const bad = listDamaged().length;
+    const { matches, trainings: sessions } = uncopied(list, listTrainings());
+    const what = [many(matches, 'partido', 'partidos'), many(sessions, 'entrenamiento', 'entrenamientos')].filter(Boolean).join(' y ');
+    return `${bad ? `<div class="notice bad"><p><b>${bad === 1 ? 'Hay algo guardado que no se puede abrir.' : `Hay ${bad} cosas guardadas que no se pueden abrir.`}</b> Puede estar dañado o ser de una versión más nueva de la app. Si tienes una copia, impórtala.</p>
+        <div class="row"><button type="button" class="ghost" data-act="savebad">${icon('download-simple')}Guardarlo en un fichero</button><button type="button" class="danger" data-act="dropbad">${icon('trash')}Quitarlo</button></div></div>` : ''}
+      ${what && reminderDue() ? `<div class="notice"><p><b>Sin copia: ${what}.</b> Si pierdes el móvil, se pierden. Mándate la copia por WhatsApp o guárdala fuera de aquí.</p>
+        <div class="row"><button type="button" class="primary" data-act="backup">${icon('share-network')}Hacer copia</button><button type="button" class="ghost" data-act="later">Ahora no</button></div></div>` : ''}`;
+  }
+
   function html() {
     const list = listMatches();
     const demo = list.some((m) => m.id === DEMO_ID);
@@ -65,7 +85,7 @@ export function homeView({ render, go, app }) {
     const live = list.find((m) => !m.finished);
     const restore = `<button type="button" class="ghost" data-act="demo">${icon('arrow-counter-clockwise')}Recuperar el partido demo</button>`;
     const copy = `<button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todo</button>
-          <p class="hint">Partidos, equipos y entrenamientos solo están en este dispositivo. Guarda una copia de vez en cuando.</p>`;
+          <p class="hint">Partidos, equipos y entrenamientos solo están en este dispositivo. ${lastCopy() ? `Última copia: ${day(lastCopy())}.` : 'Todavía no has hecho ninguna copia.'}</p>`;
     const night = getTheme() !== 'light';
     return `<div class="home"><header class="top"><span class="mark"><img src="img/avispa.png" alt=""></span><b>WASP</b><small>Waterpolo Amateur Spain</small>
         <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
@@ -76,7 +96,7 @@ export function homeView({ render, go, app }) {
           <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div>
         <div class="crest"><img src="img/wasp-completo.png" alt="WASP, Waterpolo Amateur Spain" width="640" height="720"></div></section>
       ${app.updateReady ? `<div class="update"><span>Hay una versión nueva de la app.</span><button type="button" class="primary" data-act="update">Actualizar</button></div>` : ''}
-      <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos'], ['entreno', 'Entrenamiento']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
+      <main class="matches">${notices(list)}<nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos'], ['entreno', 'Entrenamiento']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
         ${tab === 'equipos' ? teams() : tab === 'entreno' ? trainings(`<div class="backup">${copy}</div>`) : list.length ? `<ul>${list.map((m) => {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
@@ -172,7 +192,13 @@ export function homeView({ render, go, app }) {
     tab: (el) => { tab = el.dataset.v; render(); },
     team: (el) => go(`e/${el.dataset.id}`),
     import: () => document.getElementById('file').click(),
-    backup: shareBackup,
+    backup: () => shareBackup(render),
+    later: () => { remindLater(); render(); toast('Te lo recuerdo dentro de 3 días'); },
+    savebad: () => saveDamaged(listDamaged()),
+    dropbad: () => {
+      const items = listDamaged();
+      confirmSheet({ title: 'Quitar lo que no se abre', text: 'Se borra de este dispositivo y no se puede recuperar. Guárdalo antes en un fichero si crees que puede servir.', ok: 'Quitar', run: () => { removeDamaged(items); render(); } });
+    },
     open: (el) => go(loadMatch(el.dataset.id).finished ? `p/${el.dataset.id}/datos` : `p/${el.dataset.id}`),
     options: (el) => options(el.dataset.id),
   };
@@ -182,12 +208,7 @@ export function homeView({ render, go, app }) {
     act: (name, el) => acts[name]?.(el),
     change: (el) => {
       if (el.id !== 'file' || !el.files[0]) return;
-      importFile(el.files[0], (m, t, count) => {
-        if (t) tab = 'entreno';
-        if (m) go(`p/${m.id}/datos`);
-        else if (t && count === 1) go(`t/${t.id}/datos`);
-        else render();
-      });
+      openFile(el.files[0], { render, go });
       el.value = '';
     },
   };
