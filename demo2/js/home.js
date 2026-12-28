@@ -1,0 +1,142 @@
+import { createMatch, score, teamName } from './model.js';
+import { applyLineup, createTeam } from './squad.js';
+import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
+import { importFile, shareBackup, shareMatch } from './share.js';
+import { esc, icon, sheet, toast } from './ui.js';
+
+const day = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+
+let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
+
+export function homeView({ render, go }) {
+  function teams() {
+    const list = listTeams();
+    return `${list.length ? `<ul>${list.map((t) => `<li><button type="button" class="match team" data-act="team" data-id="${t.id}"><span>${esc(t.name)}</span><small>${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}</small></button></li>`).join('')}</ul>`
+      : '<p class="hint">Aún no hay equipos guardados. Guárdalos desde un partido, en «Nombres, gorros y porteros», o crea uno aquí.</p>'}
+      <button type="button" class="ghost" data-act="newteam">${icon('plus')}Crear equipo</button>`;
+  }
+  function newTeam() {
+    const s = sheet({
+      title: 'Crear equipo',
+      render: () => `<form class="form"><label>Nombre<input name="name" maxlength="40" required autocomplete="off"></label><div class="row end"><button class="primary">${icon('check')}Crear</button></div></form>`,
+    });
+    s.el.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const name = new FormData(e.target).get('name').trim();
+      if (!name) return;
+      const team = createTeam(name);
+      if (!saveTeam(team)) return;
+      s.close();
+      go(`e/${team.id}`);
+    };
+  }
+
+  function html() {
+    const list = listMatches();
+    const live = list.find((m) => !m.finished);
+    const night = document.documentElement.dataset.theme !== 'light';
+    return `<div class="home"><header class="top"><img class="mark" src="img/avispa.png" alt=""><b>WASP</b><small>Demo con datos inventados</small>
+        <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
+      <section class="hero"><div class="crest"><svg class="face" viewBox="0 0 400 400" aria-hidden="true"><path d="M200.0 2.0L371.5 101.0L371.5 299.0L200.0 398.0L28.5 299.0L28.5 101.0Z" class="tick" pathLength="72"/><path d="M200.0 20.0L355.9 110.0L355.9 290.0L200.0 380.0L44.1 290.0L44.1 110.0Z" class="track"/><path d="M200.0 20.0L355.9 110.0L355.9 290.0L200.0 380.0L44.1 290.0L44.1 110.0Z" class="arc" pathLength="1" stroke-dasharray=".3334 1" stroke-dashoffset="-.5"/></svg>
+          <img src="img/wasp-completo.png" alt="WASP, Waterpolo Amateur Spain" width="640" height="720"></div>
+        <div class="intro"><h1>Estadísticas de waterpolo</h1>
+          ${live ? `<button type="button" class="resume" data-act="open" data-id="${live.id}"><small>En juego, ${live.period}ª parte</small><span>${esc(teamName(live, 0))}</span><b>${score(live).join(' - ')}</b><span>${esc(teamName(live, 1))}</span><em>Seguir ${icon('caret-right')}</em></button>` : ''}
+          <div class="row"><button type="button" class="yellow big" data-act="new">${icon('plus')}Nuevo partido</button>
+          <button type="button" class="ghost big" data-act="import">${icon('download-simple')}Importar</button></div>
+          <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div></section>
+      <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
+        ${tab === 'equipos' ? teams() : list.length ? `<ul>${list.map((m) => {
+          const [a, b] = score(m);
+          return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
+            <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
+            <small>${day(m.createdAt)} · ${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
+            <button type="button" class="ghost sq" data-act="options" data-id="${m.id}" aria-label="Opciones de ${esc(teamName(m, 0))} - ${esc(teamName(m, 1))}">${icon('dots-three')}</button></li>`;
+        }).join('')}</ul>
+        <div class="backup"><button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todos los partidos</button>
+          <p class="hint">Los partidos solo están en este dispositivo. Guarda una copia de vez en cuando.</p></div>`
+        : '<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p>'}</main></div>`;
+  }
+
+  function newMatch() {
+    const squads = listTeams();
+    const pick = (n, label) => `<label>${label}${squads.length ? `<select name="squad-${n}"><option value="">Escribir el nombre</option>${squads.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>` : ''}<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off"></label>`;
+    const s = sheet({
+      title: 'Nuevo partido',
+      render: () => `<form class="form cols" id="new">
+          ${pick('a', 'Equipo A (gorro blanco)')}${pick('b', 'Equipo B (gorro azul)')}
+          <label>Tomo datos de<select name="only"><option value="">Los dos equipos</option><option value="0">Solo el equipo A</option><option value="1">Solo el equipo B</option></select></label>
+          <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="4" required></label>
+          <label>Minutos<input type="number" name="minutes" min="1" max="99" value="8" required></label></div>
+          <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
+          <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
+          <div class="row end full"><button class="yellow big">${icon('play')}Empezar</button></div></form>`,
+    });
+    s.el.addEventListener('change', (e) => {
+      if (e.target.name?.startsWith('squad-')) s.el.querySelector(`[name=${e.target.name.slice(6)}]`).hidden = Boolean(e.target.value);
+    });
+    s.el.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const m = createMatch({
+        names: [f.get('a'), f.get('b')], periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
+        only: f.get('only') === '' ? null : Number(f.get('only')), field: f.has('field'), goal: f.has('goal'),
+      });
+      const matches = listMatches();
+      const skipped = ['a', 'b'].flatMap((n, i) => { const t = loadTeam(f.get(`squad-${n}`)); return t ? applyLineup(m, i, t, matches) : []; });
+      if (!saveMatch(m)) return;
+      askPersistence();
+      s.close();
+      go(`p/${m.id}`);
+      if (skipped.length) {
+        sheet({ title: 'Números repetidos', render: () => `<p>Se han quedado fuera porque su número ya lo lleva otra persona: <b>${esc(skipped.join(', '))}</b>.</p><p>Si juegan, añádelos con su número en «Nombres, gorros y porteros».</p><div class="row end"><button type="button" class="primary" data-act="close">Entendido</button></div>` });
+      }
+    };
+  }
+
+  function options(id) {
+    const m = loadMatch(id);
+    const s = sheet({
+      title: `${teamName(m, 0)} - ${teamName(m, 1)}`,
+      render: () => `<div class="menu">
+        <button type="button" data-act="live">${icon('pencil-simple')}Tomar datos</button>
+        <button type="button" data-act="stats">${icon('chart-bar')}Ver estadísticas</button>
+        <button type="button" data-act="players">${icon('users')}Nombres, gorros y porteros</button>
+        <button type="button" data-act="share">${icon('share-network')}Compartir partido</button>
+        <button type="button" class="danger" data-act="del">${icon('trash')}Borrar partido</button></div>`,
+      act: (name) => {
+        s.close();
+        if (name === 'share') shareMatch(m);
+        if (name === 'live') go(`p/${id}`);
+        if (name === 'stats') go(`p/${id}/datos`);
+        if (name === 'players') go(`p/${id}/equipos`);
+        if (name === 'del') {
+          deleteMatch(id);
+          render();
+          toast('Partido borrado', { label: 'Recuperar', run: () => { saveMatch(m); render(); } });
+        }
+      },
+    });
+  }
+
+  const acts = {
+    theme: () => { const d = document.documentElement.dataset; d.theme = d.theme === 'light' ? 'dark' : 'light'; render(); },
+    new: newMatch,
+    newteam: newTeam,
+    tab: (el) => { tab = el.dataset.v; render(); },
+    team: (el) => go(`e/${el.dataset.id}`),
+    import: () => document.getElementById('file').click(),
+    backup: shareBackup,
+    open: (el) => go(loadMatch(el.dataset.id).finished ? `p/${el.dataset.id}/datos` : `p/${el.dataset.id}`),
+    options: (el) => options(el.dataset.id),
+  };
+  return {
+    title: 'Partidos',
+    html,
+    act: (name, el) => acts[name]?.(el),
+    change: (el) => {
+      if (el.id !== 'file' || !el.files[0]) return;
+      importFile(el.files[0], (m) => (m ? go(`p/${m.id}/datos`) : render()));
+      el.value = '';
+    },
+  };
+}
