@@ -1,6 +1,6 @@
 // Guarda la app entera en el dispositivo para que funcione sin internet.
 // Las dos líneas siguientes las genera tools/build-sw.mjs.
-const VERSION = 'd9dafb097bfa';
+const VERSION = '1394d842f399';
 const FILES = ["./","index.html","manifest.webmanifest","css/app.css","css/skin.css","js/app.js","js/demo.js","js/edit.js","js/home.js","js/icons.js","js/live.js","js/model.js","js/pair.js","js/parts.js","js/pool.js","js/roster.js","js/share.js","js/squad.js","js/stats.js","js/store.js","js/tables.js","js/team.js","js/theme.js","js/ui.js","fonts/barlow-latin-400-normal.woff2","fonts/barlow-latin-500-normal.woff2","fonts/barlow-latin-600-normal.woff2","fonts/oxanium-latin-600-normal.woff2","fonts/oxanium-latin-700-normal.woff2","fonts/oxanium-latin-800-normal.woff2","img/apple-touch-icon.png","img/avispa.png","img/favicon-32.png","img/icono-192.png","img/icono-512.png","img/icono-maskable-512.png","img/wasp-completo.png"];
 const CACHE = `wasp-${VERSION}`;
 

@@ -1,8 +1,8 @@
 // Los partidos viven en el almacenamiento del navegador, una entrada por partido.
 // Se escribe en cada toque, así que cerrar la app a medias no pierde nada.
 import { normalizeMatch } from './model.js';
-import { normalizeTeam } from './squad.js';
-import { DEMO_ID, demoMatch } from './demo.js';
+import { normalizeTeam, sidesOf } from './squad.js';
+import { DEMO_ID, DEMO_TEAMS, demoMatch, demoTeams, isPristineDemo, linkDemo, unusedDemoTeams } from './demo.js';
 
 const PREFIX = 'wasp:partido:';
 let onError = () => {};
@@ -45,16 +45,34 @@ export function listMatches() {
 
 export const deleteMatch = (id) => localStorage.removeItem(PREFIX + id);
 
-/** Pone el partido demo original, sin marcarlo como cambiado. */
-export const putDemo = () => write(PREFIX + DEMO_ID, demoMatch());
+/** Pone el partido demo original y sus equipos. Un equipo demo que ya juega en otro partido no se toca. */
+export function putDemo() {
+  const others = listMatches().filter((m) => m.id !== DEMO_ID);
+  for (const t of demoTeams()) if (!loadTeam(t.id) || !sidesOf(t, others).length) saveTeam(t, false);
+  return write(PREFIX + DEMO_ID, demoMatch());
+}
+
+/** Borra el partido demo y sus equipos si no se usan en otro partido. Devuelve cómo deshacerlo. */
+export function deleteDemo() {
+  const m = loadMatch(DEMO_ID);
+  deleteMatch(DEMO_ID);
+  const gone = unusedDemoTeams(listTeams(), listMatches());
+  gone.forEach((t) => deleteTeam(t.id));
+  return () => { gone.forEach((t) => saveTeam(t, false)); write(PREFIX + DEMO_ID, m); };
+}
 
 /** Lo añade una sola vez por dispositivo: si alguien lo borra, no vuelve solo. */
 export function seedDemo() {
   const KEY = 'wasp:demo';
   try {
-    if (localStorage.getItem(KEY)) return;
-    if (!localStorage.getItem(PREFIX + DEMO_ID)) localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(demoMatch()));
-    localStorage.setItem(KEY, '1');
+    const done = localStorage.getItem(KEY); // '1': llegó cuando el ejemplo aún no traía equipos
+    if (done === '2') return;
+    const m = loadMatch(DEMO_ID);
+    if (m || !done) {
+      for (const t of demoTeams()) if (!loadTeam(t.id)) localStorage.setItem(TEAM + t.id, JSON.stringify(t));
+      localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(m && !isPristineDemo(m) ? linkDemo(m) : demoMatch()));
+    }
+    localStorage.setItem(KEY, '2');
   } catch (err) {
     console.error(err); // sin sitio para el ejemplo, la app sigue igual
   }
@@ -74,5 +92,5 @@ export function saveTeam(team, touch = true) {
 }
 export const loadTeam = (id) => (id ? readTeam(TEAM + id) : null);
 export const listTeams = () => Object.keys(localStorage).filter((k) => k.startsWith(TEAM)).map(readTeam).filter(Boolean)
-  .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  .sort((a, b) => DEMO_TEAMS.includes(a.id) - DEMO_TEAMS.includes(b.id) || a.name.localeCompare(b.name, 'es'));
 export const deleteTeam = (id) => localStorage.removeItem(TEAM + id);

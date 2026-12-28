@@ -1,8 +1,8 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam } from './squad.js';
-import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
-import { DEMO_ID, isPristineDemo } from './demo.js';
+import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
+import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
 import { importFile, shareBackup, shareMatch } from './share.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
 
@@ -22,7 +22,7 @@ export function homeView({ render, go, app }) {
 
   function teams() {
     const list = listTeams();
-    return `${list.length ? `<ul>${list.map((t) => `<li><button type="button" class="match team" data-act="team" data-id="${t.id}"><span>${esc(t.name)}</span><small>${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}</small></button></li>`).join('')}</ul>`
+    return `${list.length ? `<ul>${list.map((t) => `<li><button type="button" class="match team" data-act="team" data-id="${t.id}"><span>${esc(t.name)}</span><small>${DEMO_TEAMS.includes(t.id) ? '<em class="tag">Demo</em>' : ''}${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}</small></button></li>`).join('')}</ul>`
       : '<p class="hint">Aún no hay equipos guardados. Guárdalos desde un partido, en «Nombres, gorros y porteros», o crea uno aquí.</p>'}
       <button type="button" class="ghost" data-act="newteam">${icon('plus')}Crear equipo</button>`;
   }
@@ -126,12 +126,14 @@ export function homeView({ render, go, app }) {
         if (name === 'stats') go(`p/${id}/datos`);
         if (name === 'players') go(`p/${id}/equipos`);
         if (name === 'reset') {
-          confirmSheet({ title: 'Volver al ejemplo original', text: 'Se perderán los cambios que hayas hecho en el partido demo. Tus partidos no se tocan.', ok: 'Volver al original', run: () => { putDemo(); render(); toast('Partido demo como al principio'); } });
+          confirmSheet({ title: 'Volver al ejemplo original', text: 'Se perderán los cambios que hayas hecho en el partido demo y en sus equipos. Tus partidos no se tocan.', ok: 'Volver al original', run: () => { putDemo(); render(); toast('Partido demo como al principio'); } });
         }
         if (name === 'del') {
-          deleteMatch(id);
+          let undo = () => saveMatch(m);
+          if (id === DEMO_ID) undo = deleteDemo();
+          else deleteMatch(id);
           render();
-          toast('Partido borrado', { label: 'Recuperar', run: () => { saveMatch(m); render(); } });
+          toast('Partido borrado', { label: 'Recuperar', run: () => { undo(); render(); } });
         }
       },
     });

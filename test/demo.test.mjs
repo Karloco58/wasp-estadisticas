@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, byTime, capStatus, normalizeMatch, score, spotZones, stats } from '../js/model.js';
-import { demoMatch, isPristineDemo } from '../js/demo.js';
+import { careers, normalizeTeam, sidesOf } from '../js/squad.js';
+import { demoMatch, demoTeams, isPristineDemo, linkDemo } from '../js/demo.js';
 
 test('el partido demo acaba 8-11 y tiene goles de los dos en las cuatro partes', () => {
   const m = demoMatch();
@@ -37,4 +38,21 @@ test('el partido demo enseña de todo y es coherente', () => {
     if (ACTIONS[e.type].personal) fouls[e.player] = (fouls[e.player] || 0) + 1;
   }
   assert.equal(capStatus(m, 1, 'demob3').out, true);
+});
+
+test('los equipos del demo dan fichas de jugador y se enlazan a un demo antiguo ya editado', () => {
+  const m = demoMatch();
+  const teams = demoTeams();
+  assert.deepEqual(teams.map(normalizeTeam), teams);
+  teams.forEach((t, i) => {
+    const by = careers(t, sidesOf(t, [m]));
+    assert.equal([...by.values()].flat().reduce((n, r) => n + r.s.goals, 0), [8, 11][i]);
+  });
+  const old = demoMatch();
+  old.teams.forEach((s) => { s.ref = null; s.players.forEach((p) => { p.ref = null; }); });
+  old.teams[0].players[4].name = 'Otra persona';
+  linkDemo(old);
+  assert.equal(old.teams[0].players[4].ref, null);
+  assert.equal(old.teams[0].players[4].name, 'Otra persona');
+  assert.equal(old.teams[1].players[9].ref, m.teams[1].players[9].ref);
 });

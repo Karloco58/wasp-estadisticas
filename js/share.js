@@ -1,7 +1,7 @@
 import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, rawTeams, uid, teamName } from './model.js';
 import { listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
 import { normalizeTeam } from './squad.js';
-import { isPristineDemo } from './demo.js';
+import { isPristineDemo, unusedDemoTeams } from './demo.js';
 import { confirmSheet, icon, sheet, toast } from './ui.js';
 
 function download(file) {
@@ -40,7 +40,13 @@ function send(name, text, title) {
 }
 
 export const shareMatch = (m) => send(fileName(m), serializeMatch(m), `${teamName(m, 0)} - ${teamName(m, 1)}`);
-export const shareBackup = () => send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(listMatches().filter((m) => !isPristineDemo(m)), listTeams()), 'Copia de WASP Estadísticas');
+export function shareBackup() {
+  // El ejemplo sin cambios ya viene con la app: no hace falta copiarlo.
+  const matches = listMatches().filter((m) => !isPristineDemo(m));
+  const all = listTeams();
+  const skip = unusedDemoTeams(all, matches);
+  send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(matches, all.filter((t) => !skip.includes(t))), 'Copia de WASP Estadísticas');
+}
 
 /** Importa el fichero elegido. `done(partido)` recibe el último guardado. */
 export async function importFile(file, done) {

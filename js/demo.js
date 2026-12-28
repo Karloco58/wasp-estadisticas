@@ -1,7 +1,9 @@
-// Partido de ejemplo que viene con la app. Todo es inventado.
+// Partido de ejemplo que viene con la app, con sus dos equipos guardados. Todo es inventado.
 import { addEvent, createMatch, goToPeriod, parseTime } from './model.js';
+import { TEAM_FORMAT, sidesOf } from './squad.js';
 
 export const DEMO_ID = 'partidodemo';
+export const DEMO_TEAMS = ['demoequipoa', 'demoequipob'];
 const DATE = Date.UTC(2026, 11, 20, 17);
 
 const TEAMS = [
@@ -111,11 +113,35 @@ const PERIODS = [`
 
 const DEFENDS = new Set(['excl', 'penFoul', 'steal']);
 
+const personId = (i, cap) => `demop${'ab'[i]}${cap}`;
+
+export const demoTeams = () => TEAMS.map(([name, people], i) => ({
+  format: TEAM_FORMAT, id: DEMO_TEAMS[i], name, createdAt: DATE, updatedAt: DATE,
+  players: people.map((p, n) => ({ id: personId(i, n + 1), name: p, cap: n + 1, out: false })),
+}));
+
+/** Enlaza con sus equipos un ejemplo antiguo que alguien ya ha editado, sin cambiar nada más. */
+export function linkDemo(m) {
+  m.teams.forEach((side, i) => {
+    if (side.ref) return;
+    side.ref = DEMO_TEAMS[i];
+    side.players.forEach((p) => {
+      const n = TEAMS[i][1].indexOf(p.name);
+      if (p.id === `demo${'ab'[i]}${n + 1}`) p.ref = personId(i, n + 1);
+    });
+  });
+  return m;
+}
+
+/** Equipos del ejemplo que no se usan en ninguno de estos partidos. */
+export const unusedDemoTeams = (teams, matches) => teams.filter((t) => DEMO_TEAMS.includes(t.id) && !sidesOf(t, matches).length);
+
 export function demoMatch() {
   const m = createMatch({ names: TEAMS.map(([name]) => name), now: DATE });
   m.id = DEMO_ID;
   m.teams.forEach((side, i) => {
-    side.players.forEach((p, n) => { p.id = `demo${'ab'[i]}${p.cap}`; p.name = TEAMS[i][1][n]; });
+    side.players.forEach((p, n) => { p.id = `demo${'ab'[i]}${p.cap}`; p.name = TEAMS[i][1][n]; p.ref = personId(i, p.cap); });
+    side.ref = DEMO_TEAMS[i];
     side.keepers = [{ player: side.players[0].id, period: 1, t: m.periodSeconds }];
   });
   // Cambio de portero en el descanso, para que se vean las paradas de cada uno.
