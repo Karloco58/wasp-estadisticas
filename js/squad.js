@@ -19,6 +19,17 @@ export function addPerson(team, name, cap) {
   return p;
 }
 
+/** Porteros fijos: salen ya elegidos en los entrenamientos. */
+export const fixedKeepers = (team) => sortedPeople(team).filter((p) => p.keeper && !p.out);
+export function addKeeperTo(team, name) {
+  const known = team.players.find((p) => norm(p.name) === norm(name));
+  const cap = [1, 13, 14, 15, ...Array(99).keys()].find((n) => n && !team.players.some((p) => p.cap === n)) ?? 0;
+  const p = known || addPerson(team, name.slice(0, 40), cap);
+  p.keeper = true;
+  p.out = false;
+  return p;
+}
+
 export function normalizeTeam(raw) {
   const id = (v) => (typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v) ? v : null);
   const time = (v) => (Number.isFinite(v) && v >= 0 && v < 1e14 ? Math.round(v) : 0);
@@ -28,7 +39,7 @@ export function normalizeTeam(raw) {
     format: TEAM_FORMAT, id: raw.id, name: typeof raw.name === 'string' ? raw.name.slice(0, 40) : '',
     createdAt: time(raw.createdAt), updatedAt: time(raw.updatedAt),
     players: raw.players.slice(0, 200)
-      .map((p) => ({ id: id(p?.id), name: typeof p?.name === 'string' ? p.name.slice(0, 40) : '', cap: Number.isInteger(p?.cap) && p.cap >= 0 && p.cap <= 99 ? p.cap : 0, out: p?.out === true }))
+      .map((p) => ({ id: id(p?.id), name: typeof p?.name === 'string' ? p.name.slice(0, 40) : '', cap: Number.isInteger(p?.cap) && p.cap >= 0 && p.cap <= 99 ? p.cap : 0, out: p?.out === true, ...(p?.keeper === true ? { keeper: true } : {}) }))
       .filter((p) => p.id && p.name && !seen.has(p.id) && seen.add(p.id)),
   };
 }

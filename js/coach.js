@@ -1,8 +1,8 @@
 // Sesión de entrenamiento de porteros: apuntar tiros y ver sus estadísticas.
-import { SPOT_NAMES, spotZone, spotZones } from './model.js';
-import { person, sortedPeople } from './squad.js';
-import { KINDS, RESULTS, addKeeper, addShot, bestAndWorst, createTraining, groupOf, keeperKey, keepersIn, rateOf, shotsBy, tally } from './training.js';
-import { deleteTraining, listMatches, listTeams, listTrainings, loadTeam, saveTraining } from './store.js';
+import { SPOT_NAMES, isoDay, spotZone, spotZones } from './model.js';
+import { addKeeperTo, createTeam, fixedKeepers, person, sortedPeople } from './squad.js';
+import { KINDS, RESULTS, addKeeper, addShot, bestAndWorst, buckets, createTraining, groupOf, keeperKey, keepersIn, progress, rateOf, setDay, shotsBy, tally } from './training.js';
+import { deleteTraining, listMatches, listTeams, listTrainings, loadTeam, saveTeam, saveTraining } from './store.js';
 import { goalView, mark, spotFromEvent } from './pool.js';
 import { shareTraining } from './share.js';
 import { stayAwake } from './awake.js';
@@ -16,13 +16,22 @@ const TONES = { save: 'shot', goal: 'goal', out: '', post: '' };
 
 /** Nombre actual de la persona si sigue en su equipo; si no, el que se apuntó. */
 const nameIn = (team, k) => person(team || { players: [] }, k.ref)?.name || k.name;
-export const groupName = (t) => loadTeam(t.team)?.name || t.teamName || 'Sin equipo';
+export const groupName = (t) => `${t.demo ? 'Demo · ' : ''}${loadTeam(t.team)?.name || t.teamName || 'Sin equipo'}`;
+const demoNote = (t) => (t.demo ? '<p class="demo-note"><em class="tag">Demo</em>Datos inventados para enseñar cómo se ve. No son resultados reales.</p>' : '');
+const ownTrainings = () => listTrainings().filter((t) => !t.demo);
+
+const dayInput = (ms) => `<label class="day-edit">Día del entrenamiento<input type="date" name="day" value="${isoDay(ms)}" max="${isoDay(Date.now())}" required></label>`;
+function changeDay(t, value) {
+  if (setDay(t, value)) { saveTraining(t); toast(`Día cambiado: ${day(t.createdAt)}`); } else toast('Elige un día que no sea futuro.');
+}
 
 /* ---------- Nueva sesión ---------- */
 
 /** Porteros probables de un equipo: los de su última sesión o, si no hay, los que lo han sido en partidos. */
 function usualKeepers(team) {
-  const last = listTrainings().find((t) => t.team === team.id);
+  const fixed = fixedKeepers(team);
+  if (fixed.length) return new Set(fixed.map((p) => p.id));
+  const last = ownTrainings().find((t) => t.team === team.id);
   if (last) return new Set(last.keepers.map((k) => k.ref));
   const refs = new Set();
   for (const m of listMatches()) for (const side of m.teams) {
@@ -31,16 +40,48 @@ function usualKeepers(team) {
   return refs.size ? refs : new Set(team.players.filter((p) => p.cap === 1).map((p) => p.id));
 }
 
-const pickList = (team, on) => `<fieldset class="full pick"><legend>Porteros</legend>${sortedPeople(team).filter((p) => !p.out || on.has(p.id)).map((p) => `<label class="check"><input type="checkbox" name="keeper" value="${p.id}" ${on.has(p.id) ? 'checked' : ''}><span>${p.cap} ${esc(p.name)}</span></label>`).join('')}</fieldset>`;
+const checks = (list, on) => list.map((p) => `<label class="check"><input type="checkbox" name="keeper" value="${p.id}" ${on.has(p.id) ? 'checked' : ''}><span>${p.cap} ${esc(p.name)}</span></label>`).join('');
+function pickList(team, on) {
+  const all = sortedPeople(team).filter((p) => !p.out || on.has(p.id));
+  const fixed = fixedKeepers(team);
+  const rest = all.filter((p) => !fixed.includes(p));
+  return `<fieldset class="full pick"><legend>Porteros</legend>${checks(fixed.length ? fixed : all, on)}</fieldset>
+    ${fixed.length && rest.length ? `<details class="full"><summary>Otros del equipo</summary><div class="pick">${checks(rest, on)}</div></details>` : ''}`;
+}
+
+/** Quiénes salen ya marcados al crear un entrenamiento. */
+export function keepersSheet(done) {
+  let team = listTeams().find((t) => fixedKeepers(t).length) || listTeams().find((t) => ownTrainings().some((x) => x.team === t.id)) || null;
+  const s = sheet({
+    title: 'Porteros fijos',
+    onClose: done,
+    render: () => `<div class="form"><label>Equipo<select name="team">${listTeams().map((t) => `<option value="${t.id}" ${t.id === team?.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}<option value="" ${team ? '' : 'selected'}>Equipo nuevo…</option></select></label>
+      ${team ? `${team.players.length ? `<fieldset class="pick"><legend>Marca a los porteros</legend>${checks(sortedPeople(team).filter((p) => !p.out), new Set(fixedKeepers(team).map((p) => p.id)))}</fieldset>` : ''}
+        <label>Añadir otro portero<input name="addname" maxlength="40" placeholder="Nombre" autocomplete="off"></label>`
+        : '<label>Nombre del equipo nuevo<input name="teamname" maxlength="40" autocomplete="off"></label>'}</div>
+      <p class="hint">Saldrán ya marcados en cada entrenamiento nuevo.</p>
+      <div class="row end"><button type="button" class="primary" data-act="${team ? 'close' : ''}">${icon('check')}${team ? 'Listo' : 'Crear equipo'}</button></div>`,
+    change: (el) => {
+      const name = el.value.trim();
+      if (el.name === 'team') team = loadTeam(el.value);
+      else if (el.name === 'keeper') { person(team, el.value).keeper = el.checked; saveTeam(team); return; }
+      else if (!name) return;
+      else if (el.name === 'addname') { addKeeperTo(team, name); saveTeam(team); }
+      else if (el.name === 'teamname') { team = createTeam(name); saveTeam(team); }
+      s.paint();
+    },
+  });
+}
 
 export function newTraining(go) {
   const teams = listTeams();
-  const last = listTrainings()[0];
-  let team = teams.find((t) => t.id === last?.team) || (last ? null : teams[0]) || null;
+  const last = ownTrainings()[0];
+  let team = teams.find((t) => t.id === last?.team) || (last ? null : teams.find((t) => fixedKeepers(t).length) || teams[0]) || null;
   let kind = last?.kind || 'pen';
+  let date = Date.now();
   const s = sheet({
     title: 'Nuevo entrenamiento',
-    render: () => `<form class="form cols"><label>Qué se tira<select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    render: () => `<form class="form cols">${dayInput(date)}<label>Qué se tira<select name="kind">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Equipo<select name="team">${teams.map((t) => `<option value="${t.id}" ${t === team ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}<option value="" ${team ? '' : 'selected'}>Sin equipo guardado</option></select></label>
       ${team ? `${team.players.length ? pickList(team, usualKeepers(team)) : '<p class="hint full">Este equipo no tiene jugadores. Añádelos en su plantilla.</p>'}
         <label class="check full"><input type="checkbox" name="shooters">Apuntar también quién tira</label>`
@@ -49,6 +90,7 @@ export function newTraining(go) {
       <div class="row end full"><button class="yellow big">${icon('play')}Empezar</button></div></form>`,
     change: (el) => {
       if (el.name === 'kind') kind = el.value;
+      if (el.name === 'day' && el.valueAsNumber) date = new Date(`${el.value}T12:00`).getTime();
       if (el.name === 'team') { team = teams.find((t) => t.id === el.value) || null; s.paint(); }
     },
   });
@@ -59,6 +101,7 @@ export function newTraining(go) {
     const keepers = team ? f.getAll('keeper').map((id) => ({ ref: id, name: person(team, id).name })) : f.getAll('name').filter((n) => n.trim()).map((name) => ({ name }));
     if (!keepers.length) { toast('Elige al menos un portero.'); return; }
     const t = createTraining({ kind, team: team?.id || null, teamName: team?.name || '', keepers, shooters: f.has('shooters') });
+    if (!setDay(t, f.get('day'))) { toast('Elige un día que no sea futuro.'); return; }
     if (!saveTraining(t)) return;
     s.close();
     go(`t/${t.id}`);
@@ -87,7 +130,7 @@ export function trainingView(t, { render, go }) {
         <div class="tools"><button type="button" class="ghost sq" data-act="undo" ${last ? '' : 'disabled'} aria-label="Deshacer el último tiro">${icon('arrow-counter-clockwise')}</button>
           <button type="button" class="ghost sq" data-act="stats" aria-label="Ver estadísticas">${icon('chart-bar')}</button>
           <button type="button" class="ghost sq" data-act="menu" aria-label="Más opciones">${icon('dots-three')}</button></div></header>
-      <nav class="turns" aria-label="Quién está en la portería">${t.keepers.map((k) => {
+      <nav class="turns ${t.keepers.length === 4 ? 'four' : ''}" aria-label="Quién está en la portería">${t.keepers.map((k) => {
         const r = tally(t.shots.filter((s) => s.keeper === k.id));
         return `<button type="button" data-act="keeper" data-id="${k.id}" aria-pressed="${k.id === current}"><b>${esc(nameIn(team, k))}</b><span>${r.target ? `${r.save} de ${r.target} · ${percent(r)}` : 'Sin tiros'}</span></button>`;
       }).join('')}</nav>
@@ -124,10 +167,11 @@ export function trainingView(t, { render, go }) {
       const s = sheet({
         title: `${KINDS[t.kind]}, ${day(t.createdAt)}`,
         render: () => `<div class="menu">
-          <button type="button" data-act="stats">${icon('chart-bar')}Ver estadísticas</button>
+          ${dayInput(t.createdAt)}<button type="button" data-act="stats">${icon('chart-bar')}Ver estadísticas</button>
           <button type="button" data-act="keepers">${icon('users')}Porteros de la sesión</button>
           ${team ? `<button type="button" data-act="shooters">${icon('volleyball')}${t.shooters ? 'Dejar de apuntar quién tira' : 'Apuntar también quién tira'}</button>` : ''}
           <button type="button" data-act="share">${icon('share-network')}Compartir entrenamiento</button></div>`,
+        change: (el) => { changeDay(t, el.value); s.paint(); },
         act: (name) => {
           s.close();
           if (name === 'stats') acts.stats();
@@ -220,7 +264,7 @@ export function trainingStats(t, { render, go }) {
     for (const s of t.shots) if (s.shooter) { const k = s.shooter.ref || s.shooter.name; shooters.set(k, [...(shooters.get(k) || []), s]); }
     return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="home" aria-label="Volver">${icon('arrow-left')}</button><h1>${KINDS[t.kind]} <small>${day(t.createdAt)} · ${esc(groupName(t))}</small></h1>
         <div class="tools"><button type="button" class="ghost" data-act="take">${icon('pencil-simple')}<span class="lbl">Apuntar</span></button><button type="button" class="primary" data-act="share">${icon('share-network')}<span class="lbl">Compartir</span></button></div></header>
-      <main class="stats">${t.shots.length ? `<section class="card"><h2>Porteros</h2>${compareTable(t.keepers.map((k) => ({ name: nameIn(team, k), shots: t.shots.filter((s) => s.keeper === k.id) })))}
+      <main class="stats">${demoNote(t)}<div class="filters">${dayInput(t.createdAt)}</div>${t.shots.length ? `<section class="card"><h2>Porteros</h2>${compareTable(t.keepers.map((k) => ({ name: nameIn(team, k), shots: t.shots.filter((s) => s.keeper === k.id) })))}
           <button type="button" class="ghost" data-act="all">${icon('chart-line-up')}Ver la evolución</button></section>
         <div class="filters">${t.keepers.length > 1 ? segment('who', [['', 'Todos'], ...t.keepers.map((k) => [k.id, nameIn(team, k)])], who, 'Portero') : ''}${segment('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo')}</div>
         ${goalCard({ shots, zones, picked, label })}
@@ -272,83 +316,124 @@ export function trainingStats(t, { render, go }) {
       setTimeout(() => toast('Entrenamiento borrado', { label: 'Recuperar', run: () => { saveTraining(t); go(`t/${t.id}/datos`); } }), 100);
     },
   };
-  return { title: 'Entrenamiento', html, act: (name, el, e) => acts[name]?.(el, e) };
+  return { title: 'Entrenamiento', html, act: (name, el, e) => acts[name]?.(el, e), change: (el) => { if (el.name === 'day') { changeDay(t, el.value); render(); } } };
 }
 
 /* ---------- Evolución: todas las sesiones de un equipo ---------- */
 
 const MAX_LINES = 5; // tantas como colores que se distinguen bien
 
-/** Líneas de acierto por sesión. series: [{ name, values: [número o null] }] */
-function lineChart(sessions, series, point) {
-  const W = Math.max(300, Math.min(1100, document.documentElement.clientWidth - 60), 70 + sessions.length * 30);
-  const H = 250;
+/** Líneas de acierto. columns: [{ label, title }]; series: [{ n: color, name, on, values: [número o null] }] */
+function lineChart(columns, series, point) {
+  const count = columns.length;
+  const W = Math.max(300, Math.min(1100, document.documentElement.clientWidth - 60), 60 + count * 14);
+  const H = 260;
   const named = W >= 560; // en el móvil los nombres van solo en la leyenda de arriba
   const [left, right, top, bottom] = [40, named ? 120 : 6, 14, 30];
-  const x = (i) => (sessions.length === 1 ? (left + W - right) / 2 : left + 14 + (i * (W - left - right - 28)) / (sessions.length - 1));
+  const x = (i) => (count === 1 ? (left + W - right) / 2 : left + 14 + (i * (W - left - right - 28)) / (count - 1));
   const y = (v) => top + ((100 - v) * (H - top - bottom)) / 100;
   // Nombres al final de cada línea, separados para que no se pisen.
-  const ends = series.map((s, n) => { const i = s.values.findLastIndex((v) => v !== null); return i < 0 ? null : { n, name: s.name, at: y(s.values[i]) }; }).filter(Boolean).sort((a, b) => a.at - b.at);
+  const ends = series.filter((s) => s.on).map((s) => { const i = s.values.findLastIndex((v) => v !== null); return i < 0 ? null : { n: s.n, name: s.name, at: y(s.values[i]) }; }).filter(Boolean).sort((a, b) => a.at - b.at);
   ends.forEach((e, i) => { e.y = i ? Math.max(e.at, ends[i - 1].y + 17) : e.at; });
   const over = ends.length ? Math.max(0, ends.at(-1).y - (H - bottom)) : 0;
-  const every = Math.ceil(sessions.length / Math.max(1, Math.floor((W - left - right) / 58)));
-  return `<div class="legend lines">${series.map((s, n) => `<span class="s${n}"><i></i>${esc(s.name)}</span>`).join('')}</div><div class="scroll-x latest"><svg class="lines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Acierto de cada portero en cada sesión. Los datos están en la tabla de abajo.">
-    ${[0, 50, 100].map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${left - 8}" y="${y(v) + 4}" class="ax end">${v}%</text>`).join('')}
-    ${sessions.map((t, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 8}" class="ax mid">${day(t.createdAt, false)}</text>`)).join('')}
+  const every = Math.ceil(count / Math.max(1, Math.floor((W - left - right) / 58)));
+  const wide = count === 1 ? 80 : x(1) - x(0);
+  return `<div class="legend lines">${series.map((s) => `<span class="s${s.n} ${s.on ? '' : 'dim'}"><i></i>${esc(s.name)}</span>`).join('')}</div><div class="scroll-x latest"><svg class="lines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Acierto de cada portero con el tiempo. Los datos están en la tabla de abajo.">
+    ${[0, 25, 50, 75, 100].map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${left - 8}" y="${y(v) + 4}" class="ax end">${v}%</text>`).join('')}
+    ${columns.map((c, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 8}" class="ax mid">${c.label}</text>`)).join('')}
     ${point === null ? '' : `<line x1="${x(point)}" x2="${x(point)}" y1="${top}" y2="${H - bottom}" class="cross"/>`}
-    ${series.map((s, n) => { const pts = s.values.map((v, i) => (v === null ? null : [x(i), y(v)])).filter(Boolean); return `<g class="s${n}"><polyline points="${pts.map((p) => p.join()).join(' ')}"/>${pts.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="5"/>`).join('')}</g>`; }).join('')}
+    ${[...series].sort((a, b) => a.on - b.on).map((s) => { const pts = s.values.map((v, i) => (v === null ? null : [x(i), y(v)])).filter(Boolean); return `<g class="s${s.n} ${s.on ? '' : 'dim'}"><polyline points="${pts.map((p) => p.join()).join(' ')}"/>${pts.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="${count > 16 ? 4 : 5}"/>`).join('')}</g>`; }).join('')}
     ${!named ? '' : ends.map((e) => `<g class="s${e.n}"><circle cx="${W - right + 14}" cy="${e.y - over}" r="4"/></g><text x="${W - right + 24}" y="${e.y - over + 4}" class="nm">${esc(e.name.slice(0, 12))}</text>`).join('')}
-    ${sessions.map((t, i) => { const w = sessions.length === 1 ? 80 : x(1) - x(0); return `<rect x="${x(i) - w / 2}" y="0" width="${w}" height="${H}" class="touch" data-act="point" data-i="${i}"><title>${day(t.createdAt)}: ${esc(series.map((s) => `${s.name} ${s.values[i] === null ? 'no estuvo' : `${s.values[i]}%`}`).join(', '))}</title></rect>`; }).join('')}
+    ${columns.map((c, i) => `<rect x="${x(i) - wide / 2}" y="0" width="${wide}" height="${H}" class="touch" data-act="point" data-i="${i}"><title>${c.title}: ${esc(series.map((s) => `${s.name} ${s.values[i] === null ? 'sin tiros' : `${s.values[i]}%`}`).join(', '))}</title></rect>`).join('')}
   </svg></div>`;
 }
+
+/** De dónde venía y dónde está cada portero: aro = primera mitad, punto = segunda mitad. */
+function progressCard(rows) {
+  const move = (p) => { const d = p.to - p.from; return d > 0 ? `Sube ${d}` : d < 0 ? `Baja ${-d}` : 'Igual'; };
+  return `<section class="card"><h2>Cuánto ha cambiado cada portero</h2><p class="hint">Aro: primera mitad de sus sesiones. Punto: segunda mitad.</p>
+    <ul class="moves lines">${rows.map(({ k, n, p }) => `<li class="s${n}"><b>${esc(k.name)}</b>${p ? `<span class="track" aria-hidden="true"><i style="left:${Math.min(p.from, p.to)}%;width:${Math.abs(p.to - p.from)}%"></i><em class="was" style="left:${p.from}%"></em><em style="left:${p.to}%"></em></span>
+      <span class="how"><strong>${move(p)}</strong> <span>del ${p.from}% al ${p.to}%</span></span><small>Mejor día: ${day(p.best.t.createdAt, false)}, ${percent(p.best.r)} (${p.best.r.save} de ${p.best.r.target})</small>` : '<small>Hacen falta al menos dos sesiones.</small>'}</li>`).join('')}</ul></section>`;
+}
+
+const STEPS = [['session', 'Sesión'], ['week', 'Semana'], ['month', 'Mes']];
+const RANGES = [['', 'Todo'], ['3', '3 meses'], ['1', 'Último mes']];
 
 export function evolutionView(path, { render, go }) {
   const all = listTrainings();
   const groups = [...new Map(all.map((t) => [groupOf(t), t])).entries()];
-  let [group, kind] = path.split('-');
+  let [group, kind, ...rest] = path.split('-');
   if (!groups.some(([g]) => g === group)) group = groups[0]?.[0] || 'sin';
   const inGroup = () => all.filter((t) => groupOf(t) === group);
   if (!inGroup().some((t) => t.kind === kind)) kind = inGroup()[0]?.kind || 'pen';
-  let who = path.split('-').slice(2).join('-');
+  let who = rest.join('-');
+  let step = null; // sin elegir: por semanas si hay muchas sesiones
+  let range = '';
   let zones = true;
   let picked = null;
   let point = null;
   const onResize = () => render();
 
   function html() {
-    const team = loadTeam(group);
+    const team = loadTeam(inGroup()[0]?.team);
     // De la más antigua a la más nueva, solo las que tienen tiros.
-    const sessions = inGroup().filter((t) => t.kind === kind && t.shots.length).reverse();
-    const keepers = keepersIn(sessions).map((k) => ({ ...k, name: nameIn(team, k) }));
+    const every = inGroup().filter((t) => t.kind === kind && t.shots.length).reverse();
+    const since = new Date(every.at(-1)?.createdAt || 0);
+    if (range) since.setMonth(since.getMonth() - Number(range));
+    const sessions = range ? every.filter((t) => t.createdAt > since.getTime()) : every;
+    // El color de cada portero sale de todas sus sesiones, para que no cambie al filtrar.
+    const keepers = keepersIn(every).map((k, n) => ({ ...k, n, name: nameIn(team, k) }));
     if (!keepers.some((k) => k.key === who)) who = '';
-    const rate = (t, k) => rateOf(tally(shotsBy(t, k.key)));
-    const drawn = keepers.slice(0, MAX_LINES);
+    const shown = who ? keepers.filter((k) => k.key === who) : keepers;
     const from = new Map(sessions.flatMap((t) => t.shots.map((s) => [s, t])));
     const shots = who ? sessions.flatMap((t) => shotsBy(t, who)) : [...from.keys()];
     const label = (s) => { const t = from.get(s); return `${day(t.createdAt)} · ${RESULTS[s.type]} · ${nameIn(team, t.keepers.find((k) => k.id === s.keeper))} · ${SPOT_NAMES[spotZone(s.spot)]}`; };
-    if (point !== null && !sessions[point]) point = null;
-    const cell = (t, k) => { const r = tally(shotsBy(t, k.key)); return r.target ? `<b>${percent(r)}</b> <small>${r.save} de ${r.target}</small>` : '–'; };
-    return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="home" aria-label="Volver">${icon('arrow-left')}</button><h1>Evolución <small>entrenamientos</small></h1></header>
-      <main class="stats"><div class="filters">${groups.length > 1 ? `<select name="group" aria-label="Equipo">${groups.map(([g, t]) => `<option value="${g}" ${g === group ? 'selected' : ''}>${esc(groupName(t))}</option>`).join('')}</select>` : ''}${segment('kind', Object.entries(KINDS), kind, 'Qué se tira')}</div>
-      ${sessions.length ? `<section class="card"><h2>Acierto en cada sesión</h2>
-          ${lineChart(sessions, drawn.map((k) => ({ name: k.name, values: sessions.map((t) => rate(t, k)) })), point)}
-          ${point === null ? `<p class="hint">${sessions.length > 1 ? 'Toca una sesión para ver sus datos.' : 'Desde la segunda sesión se verá la línea de cada portero.'}</p>` : `<p class="picked">${day(sessions[point].createdAt)}: ${keepers.map((k) => { const r = tally(shotsBy(sessions[point], k.key)); return `${esc(k.name)} ${r.target ? `${percent(r)} (${r.save} de ${r.target})` : 'sin tiros a puerta'}`; }).join(', ')}.</p>`}
+    const by = step || (sessions.length > 10 ? 'week' : 'session');
+    const cols = buckets(sessions, by).map((b) => ({
+      ...b,
+      label: by === 'month' ? new Date(b.at).toLocaleDateString('es-ES', { month: 'short' }) : day(b.at, false),
+      title: by === 'month' ? new Date(b.at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) : by === 'week' ? `Semana del ${day(b.at)}` : day(b.at),
+    }));
+    if (point !== null && !cols[point]) point = null;
+    const of = (list, k) => tally(list.flatMap((t) => shotsBy(t, k.key)));
+    const cell = (c, k) => { const r = of(c.sessions, k); return r.target ? `<b>${percent(r)}</b> <small>${r.save} de ${r.target}</small>` : '–'; };
+    const mid = Math.floor(sessions.length / 2);
+    const halves = [sessions.slice(0, mid), sessions.slice(mid)].map((l) => l.flatMap((t) => (who ? shotsBy(t, who) : t.shots)));
+    const stepName = { session: 'cada sesión', week: 'cada semana', month: 'cada mes' }[by];
+    return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="home" aria-label="Volver">${icon('arrow-left')}</button><h1>Evolución <small>${all.length ? esc(groupName(inGroup()[0])) : 'entrenamientos'}</small></h1></header>
+      <main class="stats">${all.length ? demoNote(inGroup()[0]) : ''}<div class="filters">${groups.length > 1 ? `<select name="group" aria-label="Equipo">${groups.map(([g, t]) => `<option value="${g}" ${g === group ? 'selected' : ''}>${esc(groupName(t))}</option>`).join('')}</select>` : ''}${segment('kind', Object.entries(KINDS), kind, 'Qué se tira')}${every.length > 1 ? segment('range', RANGES, range, 'Periodo') : ''}</div>
+      ${sessions.length ? `${keepers.length > 1 ? `<div class="filters">${segment('who', [['', 'Todos'], ...keepers.map((k) => [k.key, k.name])], who, 'Portero')}</div>` : ''}
+        <section class="card"><h2>Acierto en ${stepName}</h2>${segment('step', STEPS, by, 'Juntar por')}
+          ${lineChart(cols, keepers.slice(0, MAX_LINES).map((k) => ({ n: k.n, name: k.name, on: !who || who === k.key, values: cols.map((c) => rateOf(of(c.sessions, k))) })), point)}
+          ${point === null ? `<p class="hint">${cols.length > 1 ? 'Toca la gráfica para ver los datos de ese momento.' : 'La línea de cada portero saldrá cuando haya más de un punto.'}</p>` : `<p class="picked">${cols[point].title}: ${shown.map((k) => { const r = of(cols[point].sessions, k); return `${esc(k.name)} ${r.target ? `${percent(r)} (${r.save} de ${r.target})` : 'sin tiros a puerta'}`; }).join(', ')}.</p>`}
           ${keepers.length > MAX_LINES ? `<p class="hint">La gráfica enseña a los ${MAX_LINES} primeros. En las tablas están todos.</p>` : ''}</section>
-        <section class="card"><h2>Todas las sesiones juntas</h2>${compareTable(keepers.map((k) => ({ name: k.name, shots: sessions.flatMap((t) => shotsBy(t, k.key)) })))}</section>
-        <div class="filters">${keepers.length > 1 ? segment('who', [['', 'Todos'], ...keepers.map((k) => [k.key, k.name])], who, 'Portero') : ''}${segment('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo')}</div>
+        ${sessions.length > 1 ? progressCard(shown.map((k) => ({ k, n: Math.min(k.n, MAX_LINES - 1), p: progress(sessions, k.key) }))) : ''}
+        <section class="card"><h2>Todo el periodo junto</h2>${compareTable(shown.map((k) => ({ name: k.name, shots: sessions.flatMap((t) => shotsBy(t, k.key)) })))}</section>
+        ${sessions.length > 3 ? `<section class="card"><h2>La portería, antes y ahora</h2><p class="hint">Porcentaje de paradas en cada zona${who ? ` de ${esc(shown[0].name)}` : ', con todos los porteros'}.</p><div class="halves">${halves.map((l, i) => `<figure><figcaption>${i ? 'Segunda mitad' : 'Primera mitad'} <b>${percent(tally(l))}</b></figcaption>${goalView({ events: l.filter((s) => s.spot), zones: spotZones(l.filter((s) => s.spot)) })}</figure>`).join('')}</div></section>` : ''}
+        <div class="filters">${segment('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo')}</div>
         ${goalCard({ shots, zones, picked, label })}
-        <section class="card"><h2>Sesión a sesión</h2><div class="scroll-x"><table class="tb by-day"><thead><tr><th></th>${keepers.map((k) => `<th>${esc(k.name)}</th>`).join('')}</tr></thead><tbody>${[...sessions].reverse().map((t) => `<tr><th><button type="button" class="link" data-act="open" data-id="${t.id}">${day(t.createdAt, new Date(t.createdAt).getFullYear() !== new Date().getFullYear())}</button></th>${keepers.map((k) => `<td>${cell(t, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`
-        : `<section class="card"><p class="hint">Todavía no hay sesiones de ${KINDS[kind].toLowerCase()} con tiros apuntados.</p></section>`}</main></div>`;
+        <section class="card"><h2>Datos de ${stepName}</h2><div class="scroll-x"><table class="tb by-day"><thead><tr><th></th>${shown.map((k) => `<th>${esc(k.name)}</th>`).join('')}</tr></thead><tbody>${[...cols].reverse().map((c) => `<tr><th>${by === 'session' ? `<button type="button" class="link" data-act="open" data-id="${c.sessions[0].id}">${c.label}</button>` : c.label}</th>${shown.map((k) => `<td>${cell(c, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${by === 'session' ? '<p class="hint">Toca un día para abrir ese entrenamiento.</p>' : ''}</section>`
+        : `<section class="card"><p class="hint">Todavía no hay sesiones de ${KINDS[kind].toLowerCase()} con tiros apuntados.</p></section>`}
+      ${all.length && inGroup()[0].demo ? `<div class="row"><button type="button" class="danger" data-act="deldemo">${icon('trash')}Borrar la demo</button></div>` : ''}</main></div>`;
   }
 
+  const pick = (set) => (el) => { set(el.dataset.v); point = null; picked = null; render(); };
   const acts = {
     home: () => go(''),
-    kind: (el) => { kind = el.dataset.v; point = null; picked = null; render(); },
-    who: (el) => { who = el.dataset.v; render(); },
+    kind: pick((v) => { kind = v; }),
+    range: pick((v) => { range = v; }),
+    step: pick((v) => { step = v; }),
+    who: (el) => { who = el.dataset.v; picked = null; render(); },
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
     point: (el) => { const i = Number(el.dataset.i); point = point === i ? null : i; render(); },
     open: (el) => go(`t/${el.dataset.id}/datos`),
+    deldemo: () => {
+      const gone = inGroup();
+      gone.forEach((t) => deleteTraining(t.id));
+      go('');
+      setTimeout(() => toast('Demo de entrenamientos borrada', { label: 'Recuperar', run: () => { gone.forEach((t) => saveTraining(t, false)); go(`t/todo/${group}-${kind}`); } }), 100);
+    },
   };
   return {
     title: 'Evolución', html,
@@ -361,9 +446,12 @@ export function evolutionView(path, { render, go }) {
 
 /** Resumen para la ficha del jugador, aparte de sus partidos. */
 export function trainingCard(team, id) {
-  const mine = listTrainings().filter((t) => t.team === team.id && shotsBy(t, id).length);
+  // La demo solo sale mientras no haya entrenamientos de verdad: nunca se juntan.
+  const every = listTrainings().filter((t) => t.team === team.id && shotsBy(t, id).length);
+  const real = every.filter((t) => !t.demo);
+  const mine = real.length ? real : every;
   if (!mine.length) return '';
-  return `<section class="card"><h2>En los entrenamientos</h2><p class="hint">No se suman a los partidos.</p>${Object.entries(KINDS).map(([kind, name]) => {
+  return `<section class="card"><h2>En los entrenamientos</h2>${demoNote(mine[0])}<p class="hint">No se suman a los partidos.</p>${Object.entries(KINDS).map(([kind, name]) => {
     const list = mine.filter((t) => t.kind === kind);
     const r = tally(list.flatMap((t) => shotsBy(t, id)));
     return list.length ? `<div class="tiles"><div><b>${percent(r)}</b>${name.toLowerCase()}: ${r.save} de ${r.target} en ${plural(list.length, 'sesión', 'sesiones')}</div></div><button type="button" class="ghost" data-act="training" data-v="${groupOf(list[0])}-${kind}-${id}">${icon('chart-line-up')}Ver su evolución</button>` : '';

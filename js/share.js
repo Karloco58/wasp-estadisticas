@@ -47,7 +47,7 @@ export function shareBackup() {
   const matches = listMatches().filter((m) => !isPristineDemo(m));
   const all = listTeams();
   const skip = unusedDemoTeams(all, matches);
-  send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(matches, all.filter((t) => !skip.includes(t) || listTrainings().some((x) => x.team === t.id)), listTrainings()), 'Copia de WASP Estadísticas');
+  send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(matches, all.filter((t) => !skip.includes(t) || listTrainings().some((x) => !x.demo && x.team === t.id)), listTrainings().filter((t) => !t.demo)), 'Copia de WASP Estadísticas');
 }
 
 /** Importa el fichero elegido. `done(partido)` recibe el último guardado. */
@@ -78,7 +78,7 @@ export async function importFile(file, done) {
     const whole = trainings.length > 0 && !only;
     toast(whole ? 'Copia importada' : saved.length === 1 ? 'Partido importado' : saved.length ? `${saved.length} partidos importados`
       : !only ? 'Copia importada' : !fresh.length ? 'Ese entrenamiento ya lo tenías al día' : 'Entrenamiento importado');
-    done(saved.length === 1 && !whole ? saved[0] : null, only ? trainings[0] : null);
+    done(saved.length === 1 && !whole ? saved[0] : null, items.length ? null : trainings[0], trainings.length);
   };
   const repeated = list.filter((m) => { const mine = loadMatch(m.id); return mine && !isPristineDemo(mine); });
   if (!list.length && !teams.length && !trainings.length) toast('La copia está vacía.');

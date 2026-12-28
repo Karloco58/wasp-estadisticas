@@ -1,13 +1,14 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
-import { applyLineup, createTeam } from './squad.js';
-import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
+import { applyLineup, createTeam, fixedKeepers } from './squad.js';
+import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, loadMatch, loadTeam, putDemo, putDemoTrainings, saveMatch, saveTeam } from './store.js';
 import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
-import { day, groupName, newTraining } from './coach.js';
+import { day, groupName, keepersSheet, newTraining } from './coach.js';
 import { KINDS, groupOf, rateOf, tally } from './training.js';
 import { importFile, shareBackup, shareMatch } from './share.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
 
+let allTrainings = false;
 let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -27,12 +28,19 @@ export function homeView({ render, go, app }) {
       <button type="button" class="ghost" data-act="newteam">${icon('plus')}Crear equipo</button>`;
   }
   function trainings(backup) {
-    const list = listTrainings();
-    return `<div class="row"><button type="button" class="primary" data-act="newtraining">${icon('target')}Nuevo entrenamiento</button>${list.some((t) => t.shots.length) ? `<button type="button" class="ghost" data-act="evolution" data-v="${groupOf(list[0])}-${list[0].kind}">${icon('chart-line-up')}Ver la evolución</button>` : ''}</div>
-      ${list.length ? `<ul>${list.map((t) => {
+    const every = listTrainings();
+    const own = every.filter((t) => !t.demo);
+    const demos = [...new Set(every.filter((t) => t.demo).map(groupOf))].map((g) => every.filter((t) => groupOf(t) === g));
+    const list = allTrainings ? own : own.slice(0, 10);
+    const latest = own.find((t) => t.shots.length) || demos[0]?.[0];
+    const redo = `<button type="button" class="ghost" data-act="redodemo">${icon('arrow-counter-clockwise')}Recuperar la demo de entrenamientos</button>`;
+    const fixed = listTeams().filter((t) => fixedKeepers(t).length);
+    return `<div class="row"><button type="button" class="primary" data-act="newtraining">${icon('target')}Nuevo entrenamiento</button>${latest ? `<button type="button" class="ghost" data-act="evolution" data-v="${groupOf(latest)}-${latest.kind}">${icon('chart-line-up')}Ver la evolución</button>` : ''}</div>
+      <div class="fixed"><p>${fixed.length ? fixed.map((t) => `<b>Porteros de ${esc(t.name)}</b> ${esc(fixedKeepers(t).map((p) => p.name).join(', '))}`).join('<br>') : '<b>Porteros fijos</b> Elígelos una vez y saldrán ya marcados.'}</p><button type="button" class="ghost" data-act="keepers">${fixed.length ? 'Cambiar' : 'Elegir'}</button></div>
+      ${every.length ? `<ul>${list.map((t) => {
         const r = tally(t.shots);
         return `<li><button type="button" class="match team" data-act="training" data-id="${t.id}"><span>${KINDS[t.kind]} <small>${esc(groupName(t))}</small></span><small>${r.total ? `${r.total} ${r.total === 1 ? 'tiro' : 'tiros'}${r.target ? ` · ${rateOf(r)}% parados` : ''}` : 'Sin tiros'}<br>${day(t.createdAt)}</small></button></li>`;
-      }).join('')}</ul>${backup}` : '<p class="hint">Para rondas de penaltis o de tiros: eliges a los porteros, tocas dónde va cada tiro y si es gol o parada. Aquí verás cómo evoluciona cada uno. No se mezcla con los partidos.</p>'}`;
+      }).join('')}${list.length < own.length ? `<li><button type="button" class="ghost" data-act="alltrainings">Ver los ${own.length} entrenamientos</button></li>` : ''}${demos.map((l) => `<li><button type="button" class="match team" data-act="evolution" data-v="${groupOf(l[0])}-${l[0].kind}"><span>${esc(loadTeam(l[0].team)?.name || l[0].teamName)} <small>${l.length} entrenamientos</small></span><small><em class="tag">Demo</em>Datos inventados</small></button></li>`).join('')}</ul>${own.length ? backup : ''}${demos.length ? '' : redo}` : '<p class="hint">Para rondas de penaltis o de tiros: eliges a los porteros, tocas dónde va cada tiro y si es gol o parada. Aquí verás cómo evoluciona cada uno. No se mezcla con los partidos.</p>'}${every.length ? '' : redo}`;
   }
   function newTeam() {
     const s = sheet({
@@ -156,6 +164,9 @@ export function homeView({ render, go, app }) {
     new: newMatch,
     newteam: newTeam,
     newtraining: () => newTraining(go),
+    redodemo: () => { putDemoTrainings(); render(); toast('Demo de entrenamientos recuperada'); },
+    keepers: () => keepersSheet(render),
+    alltrainings: () => { allTrainings = true; render(); },
     training: (el) => go(`t/${el.dataset.id}/datos`),
     evolution: (el) => go(`t/todo/${el.dataset.v}`),
     tab: (el) => { tab = el.dataset.v; render(); },
@@ -171,7 +182,12 @@ export function homeView({ render, go, app }) {
     act: (name, el) => acts[name]?.(el),
     change: (el) => {
       if (el.id !== 'file' || !el.files[0]) return;
-      importFile(el.files[0], (m, t) => (m ? go(`p/${m.id}/datos`) : t ? go(`t/${t.id}/datos`) : render()));
+      importFile(el.files[0], (m, t, count) => {
+        if (t) tab = 'entreno';
+        if (m) go(`p/${m.id}/datos`);
+        else if (t && count === 1) go(`t/${t.id}/datos`);
+        else render();
+      });
       el.value = '';
     },
   };

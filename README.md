@@ -10,6 +10,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede serv
 - `js/live.js`: toma de datos. `js/stats.js`: estadísticas. `js/roster.js`: nombres, gorros y porteros.
 - `js/squad.js`: equipos guardados y totales por persona. `js/team.js`: página del equipo y fichas.
 - `js/training.js`: entrenamientos de porteros, sin pantalla. `js/coach.js`: sus pantallas. No se mezclan con los partidos.
+- `js/demo-training.js`: equipo WASP, sus porteros fijos y entrenamientos inventados de ejemplo.
 - `css/app.css`: estructura. `css/skin.css`: aspecto, con modo claro y oscuro (`js/theme.js`).
 - `js/demo.js`: partido de ejemplo que sale en cada dispositivo la primera vez.
 - `sw.js`: copia sin conexión.

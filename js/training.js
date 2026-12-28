@@ -49,7 +49,44 @@ export function bestAndWorst(zones, min = 3) {
 }
 
 /** Las sesiones se comparan dentro del mismo equipo; las que no tienen equipo van juntas. */
-export const groupOf = (t) => t.team || 'sin';
+export const groupOf = (t) => (t.demo ? 'demo_' : '') + (t.team || 'sin');
+
+/** Cambia el día («2026-11-03») sin tocar la hora. Devuelve false si no vale o aún no ha llegado. */
+export function setDay(t, value, now = Date.now()) {
+  const [y, m, d] = (/^\d{4}-\d\d-\d\d$/.test(value) ? value : '').split('-').map(Number);
+  if (!d) return false;
+  const at = new Date(t.createdAt);
+  at.setFullYear(y, m - 1, d);
+  if (at.getTime() > now) at.setHours(0, 0, 0, 0);
+  if (!(at.getTime() <= now) || at.getTime() < 0) return false;
+  t.createdAt = at.getTime();
+  return true;
+}
+
+/** Junta sesiones (de antigua a nueva) por sesión, semana (de lunes a domingo) o mes: [{ at, sessions }]. */
+export function buckets(sessions, step) {
+  if (step === 'session') return sessions.map((t) => ({ at: t.createdAt, sessions: [t] }));
+  const out = new Map();
+  for (const t of sessions) {
+    const d = new Date(t.createdAt);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(step === 'month' ? 1 : d.getDate() - ((d.getDay() + 6) % 7));
+    const at = d.getTime();
+    if (!out.has(at)) out.set(at, { at, sessions: [] });
+    out.get(at).sessions.push(t);
+  }
+  return [...out.values()];
+}
+
+/** Progreso de un portero: sus sesiones con tiros a puerta partidas por la mitad, y su mejor día. */
+export function progress(sessions, key) {
+  const rows = sessions.map((t) => ({ t, shots: shotsBy(t, key) })).map((r) => ({ ...r, r: tally(r.shots) })).filter((r) => r.r.target);
+  if (rows.length < 2) return null;
+  const mid = Math.floor(rows.length / 2);
+  const [before, after] = [rows.slice(0, mid), rows.slice(mid)].map((l) => l.flatMap((r) => r.shots));
+  const best = rows.reduce((a, b) => (b.r.save / b.r.target > a.r.save / a.r.target ? b : a));
+  return { before, after, from: rateOf(tally(before)), to: rateOf(tally(after)), best };
+}
 
 /** Porteros de varias sesiones, sin repetir y por orden de aparición: [{ key, ref, name }]. */
 export function keepersIn(sessions) {
@@ -77,7 +114,7 @@ export function normalizeTraining(raw) {
   const used = new Set();
   return {
     format: TRAINING_FORMAT, version: TRAINING_VERSION, id: raw.id, createdAt: time(raw.createdAt), updatedAt: time(raw.updatedAt),
-    kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : 'pen', team: id(raw.team), teamName: str(raw.teamName), shooters: raw.shooters === true, keepers,
+    kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : 'pen', team: id(raw.team), teamName: str(raw.teamName), ...(raw.demo === true ? { demo: true } : {}), shooters: raw.shooters === true, keepers,
     shots: raw.shots.slice(0, 5000).filter((s) => s && Object.hasOwn(RESULTS, s.type) && seen.has(s.keeper)).map((s) => {
       let sid = id(s.id);
       if (!sid || used.has(sid)) sid = uid();

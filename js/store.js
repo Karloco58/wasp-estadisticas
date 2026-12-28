@@ -3,6 +3,7 @@
 import { normalizeMatch } from './model.js';
 import { normalizeTeam, sidesOf } from './squad.js';
 import { normalizeTraining } from './training.js';
+import { WASP_TEAM, demoTrainings, waspTeam } from './demo-training.js';
 import { DEMO_ID, DEMO_TEAMS, demoMatch, demoTeams, isPristineDemo, linkDemo, unusedDemoTeams } from './demo.js';
 
 const PREFIX = 'wasp:partido:';
@@ -66,14 +67,15 @@ export function deleteDemo() {
 export function seedDemo() {
   const KEY = 'wasp:demo';
   try {
-    const done = localStorage.getItem(KEY); // '1': llegó cuando el ejemplo aún no traía equipos
-    if (done === '2') return;
+    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos
+    if (done === '3') return;
     const m = loadMatch(DEMO_ID);
-    if (m || !done) {
+    if (done !== '2' && (m || !done)) {
       for (const t of demoTeams()) if (!loadTeam(t.id)) localStorage.setItem(TEAM + t.id, JSON.stringify(t));
       localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(m && !isPristineDemo(m) ? linkDemo(m) : demoMatch()));
     }
-    localStorage.setItem(KEY, '2');
+    putDemoTrainings();
+    localStorage.setItem(KEY, '3');
   } catch (err) {
     console.error(err); // sin sitio para el ejemplo, la app sigue igual
   }
@@ -107,4 +109,9 @@ export function saveTraining(t, touch = true) {
 }
 export const listTrainings = () => Object.keys(localStorage).filter((k) => k.startsWith(TRAINING)).map((k) => loadTraining(k.slice(TRAINING.length))).filter(Boolean)
   .sort((a, b) => b.createdAt - a.createdAt);
+/** Pone el equipo WASP, si no está, y sus entrenamientos inventados. */
+export function putDemoTrainings() {
+  if (!loadTeam(WASP_TEAM)) saveTeam(waspTeam(), false);
+  return demoTrainings().every((t) => saveTraining(t, false));
+}
 export const deleteTraining = (id) => localStorage.removeItem(TRAINING + id);

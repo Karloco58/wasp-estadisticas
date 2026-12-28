@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFile, rawTeams, rawTrainings, serializeBackup } from '../js/model.js';
-import { addKeeper, addShot, bestAndWorst, createTraining, keeperKey, keepersIn, normalizeTraining, rateOf, shotsBy, tally } from '../js/training.js';
+import { demoTrainings, waspTeam } from '../js/demo-training.js';
+import { addKeeperTo, fixedKeepers, normalizeTeam } from '../js/squad.js';
+import { addKeeper, addShot, bestAndWorst, buckets, createTraining, groupOf, keeperKey, keepersIn, normalizeTraining, progress, rateOf, setDay, shotsBy, tally } from '../js/training.js';
 
 const session = (names = ['Ana', 'Leo', 'Noa']) => createTraining({ keepers: names.map((name) => ({ name })), now: 1000 });
 
@@ -57,4 +59,43 @@ test('la copia lleva los entrenamientos y las antiguas siguen valiendo', () => {
   assert.equal(rawTrainings(serializeBackup([], [])).length, 0);
   assert.equal(rawTrainings(JSON.stringify(t)).length, 1);
   assert.deepEqual(parseFile(JSON.stringify(t)), []);
+});
+
+test('el día se cambia sin tocar la hora y nunca al futuro', () => {
+  const t = session();
+  t.createdAt = new Date(2026, 10, 20, 19, 30).getTime();
+  const now = new Date(2026, 10, 25, 10).getTime();
+  assert.equal(setDay(t, '2026-11-03', now), true);
+  assert.equal(t.createdAt, new Date(2026, 10, 3, 19, 30).getTime());
+  assert.equal(setDay(t, '2026-11-26', now), false);
+  assert.equal(setDay(t, '', now), false);
+  assert.equal(setDay(t, '2026-11-25', now), true); // hoy, aunque la hora aún no haya llegado
+});
+
+test('juntar por semanas y meses', () => {
+  const at = (m, d) => ({ createdAt: new Date(2026, m, d, 20).getTime() });
+  const list = [at(9, 30), at(10, 1), at(10, 2), at(10, 8), at(10, 9)]; // vie, dom, lun, dom, lun
+  assert.deepEqual(buckets(list, 'week').map((b) => b.sessions.length), [2, 2, 1]);
+  assert.deepEqual(buckets(list, 'month').map((b) => b.sessions.length), [1, 4]);
+  assert.equal(buckets(list, 'session').length, 5);
+});
+
+test('la demo son 26 sesiones marcadas y no se mezclan con las de verdad', () => {
+  const now = new Date(2026, 11, 28, 12).getTime();
+  const demo = demoTrainings(now);
+  const team = normalizeTeam(waspTeam());
+  assert.deepEqual(fixedKeepers(team).map((p) => p.name), ['Jesús', 'Pablo', 'Marc', 'Adrián']);
+  assert.equal(demo.length, 26);
+  assert.deepEqual(demo.map(normalizeTraining), demo);
+  assert.ok(demo.every((t) => t.demo && t.createdAt < now && t.keepers.every((k) => team.players.some((p) => p.id === k.ref))));
+  assert.notEqual(groupOf(demo[0]), groupOf({ team: team.id }));
+  const p = progress(demo.filter((t) => t.kind === 'pen'), 'waspmarc');
+  assert.ok(p.to > p.from);
+});
+
+test('un portero fijo nuevo no repite a quien ya está', () => {
+  const team = waspTeam();
+  addKeeperTo(team, 'jesus');
+  assert.equal(team.players.length, 4);
+  assert.notEqual(addKeeperTo(team, 'Otro').cap, 1);
 });
