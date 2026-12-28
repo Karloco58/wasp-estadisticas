@@ -1,9 +1,10 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam } from './squad.js';
-import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
+import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
+import { DEMO_ID, isPristineDemo } from './demo.js';
 import { importFile, shareBackup, shareMatch } from './share.js';
-import { esc, icon, sheet, toast } from './ui.js';
+import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
 
 const day = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -43,7 +44,10 @@ export function homeView({ render, go, app }) {
 
   function html() {
     const list = listMatches();
+    const demo = list.some((m) => m.id === DEMO_ID);
+    const own = list.some((m) => !isPristineDemo(m));
     const live = list.find((m) => !m.finished);
+    const restore = `<button type="button" class="ghost" data-act="demo">${icon('arrow-counter-clockwise')}Recuperar el partido demo</button>`;
     const night = getTheme() !== 'light';
     return `<div class="home"><header class="top"><span class="mark"><img src="img/avispa.png" alt=""></span><b>WASP</b><small>Waterpolo Amateur Spain</small>
         <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
@@ -59,12 +63,13 @@ export function homeView({ render, go, app }) {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
             <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
-            <small>${day(m.createdAt)} · ${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
+            <small>${m.id === DEMO_ID ? '<em class="tag">Partido demo</em>' : `${day(m.createdAt)} · `}${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
             <button type="button" class="ghost sq" data-act="options" data-id="${m.id}" aria-label="Opciones de ${esc(teamName(m, 0))} - ${esc(teamName(m, 1))}">${icon('dots-three')}</button></li>`;
         }).join('')}</ul>
-        <div class="backup"><button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todos los partidos</button>
-          <p class="hint">Los partidos solo están en este dispositivo. Guarda una copia de vez en cuando.</p></div>`
-        : '<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p>'}</main></div>`;
+        ${own ? '' : '<p class="hint">Este partido es un ejemplo inventado. Ábrelo para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
+        <div class="backup">${own ? `<button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todos los partidos</button>
+          <p class="hint">Los partidos solo están en este dispositivo. Guarda una copia de vez en cuando.</p>` : ''}${demo ? '' : restore}</div>`
+        : `<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p><div class="backup">${restore}</div>`}</main></div>`;
   }
 
   function newMatch() {
@@ -106,12 +111,13 @@ export function homeView({ render, go, app }) {
   function options(id) {
     const m = loadMatch(id);
     const s = sheet({
-      title: `${teamName(m, 0)} - ${teamName(m, 1)}`,
+      title: `${id === DEMO_ID ? 'Partido demo: ' : ''}${teamName(m, 0)} - ${teamName(m, 1)}`,
       render: () => `<div class="menu">
         <button type="button" data-act="live">${icon('pencil-simple')}Tomar datos</button>
         <button type="button" data-act="stats">${icon('chart-bar')}Ver estadísticas</button>
         <button type="button" data-act="players">${icon('users')}Nombres, gorros y porteros</button>
         <button type="button" data-act="share">${icon('share-network')}Compartir partido</button>
+        ${id === DEMO_ID && !isPristineDemo(m) ? `<button type="button" data-act="reset">${icon('arrow-counter-clockwise')}Volver al ejemplo original</button>` : ''}
         <button type="button" class="danger" data-act="del">${icon('trash')}Borrar partido</button></div>`,
       act: (name) => {
         s.close();
@@ -119,6 +125,9 @@ export function homeView({ render, go, app }) {
         if (name === 'live') go(`p/${id}`);
         if (name === 'stats') go(`p/${id}/datos`);
         if (name === 'players') go(`p/${id}/equipos`);
+        if (name === 'reset') {
+          confirmSheet({ title: 'Volver al ejemplo original', text: 'Se perderán los cambios que hayas hecho en el partido demo. Tus partidos no se tocan.', ok: 'Volver al original', run: () => { putDemo(); render(); toast('Partido demo como al principio'); } });
+        }
         if (name === 'del') {
           deleteMatch(id);
           render();
@@ -129,6 +138,7 @@ export function homeView({ render, go, app }) {
   }
 
   const acts = {
+    demo: () => { putDemo(); render(); toast('Partido demo recuperado'); },
     theme: () => { setTheme(getTheme() === 'light' ? 'dark' : 'light'); render(); },
     install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
     update: () => app.applyUpdate(),

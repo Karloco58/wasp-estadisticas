@@ -1,5 +1,5 @@
 import { loadTheme } from './theme.js';
-import { loadMatch, loadTeam, setErrorHandler } from './store.js';
+import { listMatches, loadMatch, loadTeam, seedDemo, setErrorHandler } from './store.js';
 import { homeView } from './home.js';
 import { liveView } from './live.js';
 import { rosterView } from './roster.js';
@@ -66,22 +66,47 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 loadTheme();
+seedDemo();
+route();
+
+/* Actualización: con internet, la app se pone al día sola al abrirla. Solo recarga desde el inicio
+   y sin ningún reloj en marcha; si pilla a alguien en un partido, espera a que vuelva al inicio. */
+const UPDATED = 'wasp:actualizada';
+function tryUpdate() {
+  if (!app.updateReady || view.title !== 'Partidos' || document.querySelector('dialog[open]')) return;
+  if (listMatches().some((m) => m.clock.running && !m.finished)) render(); // queda el aviso con su botón
+  else app.applyUpdate();
+}
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = (worker) => {
       if (!worker || !navigator.serviceWorker.controller) return;
       app.updateReady = true;
       app.applyUpdate = () => {
-        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+        app.applyUpdate = () => {};
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          sessionStorage.setItem(UPDATED, '1');
+          location.reload();
+        }, { once: true });
         worker.postMessage('actualizar');
       };
-      if (view.title === 'Partidos') render();
+      tryUpdate();
     };
+    const follow = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
     offer(reg.waiting);
-    reg.addEventListener('updatefound', () => {
-      const w = reg.installing;
-      w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+    follow(reg.installing);
+    reg.addEventListener('updatefound', () => follow(reg.installing));
+    // La app instalada suele seguir abierta por detrás: al volver a ella se mira otra vez.
+    let last = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - last < 60000) return;
+      last = Date.now();
+      reg.update().catch(() => {}); // sin internet se queda la versión guardada
     });
   }).catch((err) => console.error(err));
+  window.addEventListener('hashchange', tryUpdate);
+  if (sessionStorage.getItem(UPDATED)) {
+    sessionStorage.removeItem(UPDATED);
+    toast('App actualizada a la última versión');
+  }
 }
-route();

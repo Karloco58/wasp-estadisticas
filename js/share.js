@@ -1,6 +1,7 @@
 import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, rawTeams, uid, teamName } from './model.js';
 import { listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
 import { normalizeTeam } from './squad.js';
+import { isPristineDemo } from './demo.js';
 import { confirmSheet, icon, sheet, toast } from './ui.js';
 
 function download(file) {
@@ -39,7 +40,7 @@ function send(name, text, title) {
 }
 
 export const shareMatch = (m) => send(fileName(m), serializeMatch(m), `${teamName(m, 0)} - ${teamName(m, 1)}`);
-export const shareBackup = () => send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(listMatches(), listTeams()), 'Copia de WASP Estadísticas');
+export const shareBackup = () => send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(listMatches().filter((m) => !isPristineDemo(m)), listTeams()), 'Copia de WASP Estadísticas');
 
 /** Importa el fichero elegido. `done(partido)` recibe el último guardado. */
 export async function importFile(file, done) {
@@ -62,7 +63,7 @@ export async function importFile(file, done) {
     toast(saved.length === 1 ? 'Partido importado' : saved.length ? `${saved.length} partidos importados` : 'Equipos importados');
     done(saved.length === 1 ? saved[0] : null);
   };
-  const repeated = list.filter((m) => loadMatch(m.id));
+  const repeated = list.filter((m) => { const mine = loadMatch(m.id); return mine && !isPristineDemo(mine); });
   if (!list.length && !teams.length) toast('La copia no tiene ningún partido.');
   else if (!repeated.length) put(list);
   else {

@@ -193,3 +193,11 @@ body:has(.live) #toast { font-size: .88rem; max-width: min(36vw, 480px); }
   .centre:has(.group) .msg p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .live .msg { min-height: 34px; } .live .msg button { min-height: 34px; }
 }
+.tag { font-style: normal; font-weight: 600; color: var(--on-aqua); background: var(--aqua); padding: 1px 10px 2px; margin-right: 8px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.log { grid-template-columns: minmax(0, 1fr); }
+.top button { white-space: nowrap; }
+@media (max-width: 420px) and (orientation: portrait) {
+  .top small { display: none; } .top b { flex: 1; }
+  /* El marcador baja a su propia fila para que los nombres se lean enteros. */
+  .page .bar:has(.score) { flex-wrap: wrap; } .page .bar .score { order: 3; flex: 1 0 100%; } .page .bar:has(.score) .tools { margin-left: auto; }
+}
