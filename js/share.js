@@ -1,25 +1,40 @@
 import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, uid, teamName } from './model.js';
 import { listMatches, loadMatch, saveMatch } from './store.js';
-import { confirmSheet, toast } from './ui.js';
+import { confirmSheet, icon, sheet, toast } from './ui.js';
 
-/** Abre el menú de compartir del móvil (WhatsApp incluido). Donde no exista, descarga el fichero. */
-async function send(name, text, title) {
-  // Extensión .txt a propósito: los navegadores no dejan compartir ficheros .json.
-  const file = new File([text], name, { type: 'text/plain' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title });
-      return;
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-    }
-  }
+function download(file) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
-  a.download = name;
+  a.download = file.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  toast(`Descargado: ${name}`);
+  toast(`Guardado en Descargas: ${file.name}`);
+}
+
+/**
+ * Deja elegir entre el menú de compartir del sistema (WhatsApp incluido) y guardar el fichero.
+ * En un ordenador el menú del sistema puede abrirse y no ofrecer ninguna forma de guardarlo.
+ */
+function send(name, text, title) {
+  // Extensión .txt a propósito: los navegadores no dejan compartir ficheros .json.
+  const file = new File([text], name, { type: 'text/plain' });
+  if (!navigator.canShare?.({ files: [file] })) { download(file); return; }
+  const s = sheet({
+    title: 'Compartir',
+    render: () => `<div class="menu">
+      <button type="button" data-act="share">${icon('share-network')}Enviar por WhatsApp u otra app</button>
+      <button type="button" data-act="download">${icon('download-simple')}Guardar el fichero en este dispositivo</button></div>
+      <p class="hint">Para verlo en otro dispositivo, pásale el fichero y ábrelo allí con «Importar partido».</p>`,
+    act: async (action) => {
+      s.close();
+      if (action === 'download') { download(file); return; }
+      try {
+        await navigator.share({ files: [file], title });
+      } catch (err) {
+        if (err.name !== 'AbortError') download(file);
+      }
+    },
+  });
 }
 
 export const shareMatch = (m) => send(fileName(m), serializeMatch(m), `${teamName(m, 0)} - ${teamName(m, 1)}`);

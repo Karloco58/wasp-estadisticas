@@ -74,8 +74,8 @@ export function homeView({ render, go, app }) {
         <button type="button" data-act="share">${icon('share-network')}Compartir partido</button>
         <button type="button" class="danger" data-act="del">${icon('trash')}Borrar partido</button></div>`,
       act: (name) => {
-        if (name === 'share') { shareMatch(m); return; }
         s.close();
+        if (name === 'share') shareMatch(m);
         if (name === 'live') go(`p/${id}`);
         if (name === 'stats') go(`p/${id}/datos`);
         if (name === 'players') go(`p/${id}/equipos`);
