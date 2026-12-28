@@ -97,7 +97,9 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 .group.attack h3 { background: var(--yellow); } .group.defence h3 { background: var(--sky); }
 .group .acts, .acts.result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .attack .act { background: #0059a5; border-color: var(--yellow); }
-.attack .act.wide { background: var(--yellow); color: var(--black); }
+.act.main { font-size: clamp(.85rem, 2.6vmin, 1.2rem); }
+.attack .act.main, .attack .act.wide { background: var(--yellow); color: var(--black); }
+.defence .act.main { background: var(--sky); color: var(--black); }
 .defence .act { border-color: var(--sky); }
 .act.foul { background: #4a1420; border-color: var(--red); }
 .act.yellow { background: var(--panel-2); color: var(--white); border-color: var(--yellow); }
@@ -145,6 +147,12 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 .zone-n, .zone-p { fill: var(--white); text-anchor: middle; paint-order: stroke; stroke: var(--black); stroke-width: .3px; }
 .zone-n { font-size: 1.9px; font-weight: 700; } .zone-p { font-size: 1px; }
 
+.mouth { fill: #041020; } .pool .net { stroke: #2a4d6d; stroke-width: .06; }
+.posts { fill: none; stroke: var(--white); stroke-width: .8; }
+.goalv .dash { stroke-width: .1; stroke-opacity: .55; }
+.spot-n, .spot-p { fill: var(--white); text-anchor: middle; paint-order: stroke; stroke: var(--black); stroke-width: .25px; }
+.spot-n { font-size: 2px; font-weight: 700; } .spot-p { font-size: 1.15px; }
+
 /* Inicio */
 .home { min-height: 100dvh; }
 .hero { background: linear-gradient(112deg, var(--black) 0 38%, var(--blue) 38.1% 71%, var(--yellow) 71.1% 73%, var(--black) 73.1%); padding: calc(20px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left)); }
@@ -168,7 +176,7 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 /* Páginas de datos */
 .page .bar { position: sticky; top: 0; z-index: 2; padding-top: calc(5px + env(safe-area-inset-top)); }
 .tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--edge); padding: 0 max(8px, env(safe-area-inset-left)); }
-.tabs button { background: none; border: 0; border-bottom: 4px solid transparent; color: var(--mute); }
+.tabs button { padding: 0 12px; background: none; border: 0; border-bottom: 4px solid transparent; color: var(--mute); }
 .tabs button[aria-current=true] { border-color: var(--yellow); color: var(--white); }
 .stats, .split { max-width: 1200px; margin: auto; padding: 14px max(12px, env(safe-area-inset-right)) 40px max(12px, env(safe-area-inset-left)); display: grid; gap: 14px; }
 .stats > *, .split > * { min-width: 0; }

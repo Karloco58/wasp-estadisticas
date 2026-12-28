@@ -1,26 +1,28 @@
 // Reglas y cálculos del partido. Sin pantalla: se puede probar con `node --test`.
 
 export const FORMAT = 'wasp-estadisticas';
-// 2: añade los tiros bloqueados. Una app anterior avisa de que hay que actualizarla.
-export const VERSION = 2;
+// 2: tiros bloqueados. 3: contrafaltas y sitio de la portería.
+// Una app anterior avisa de que hay que actualizarla.
+export const VERSION = 3;
 export const MAX_CAPS = 15;
 export const POOL = { length: 25, width: 20 };
 
 // `code` es el número del acta arbitral. `rel` dice qué hace el segundo protagonista, siempre
 // del equipo contrario: 'won' (la provoca) o 'block' (lo bloquea). `pos` indica si tiene
-// sentido marcar el sitio.
+// sentido marcar el sitio del campo y `spot`, el de la portería.
 export const ACTIONS = {
-  goal: { code: 1, label: 'Gol', icon: 'volleyball', shot: 'goal', pos: true, tone: 'goal' },
-  save: { label: 'Tiro parado', icon: 'hand-palm', shot: 'save', pos: true, tone: 'shot' },
+  goal: { code: 1, label: 'Gol', icon: 'volleyball', shot: 'goal', pos: true, spot: true, tone: 'goal' },
+  save: { label: 'Tiro parado', icon: 'hand-palm', shot: 'save', pos: true, spot: true, tone: 'shot' },
   out: { label: 'Tiro fuera', icon: 'arrow-up-right', shot: 'out', pos: true, tone: 'shot' },
   post: { label: 'Tiro al palo', icon: 'square-half', shot: 'post', pos: true, tone: 'shot' },
   block: { label: 'Tiro bloqueado', icon: 'shield-check', shot: 'block', rel: 'block', pos: true, tone: 'shot' },
-  penGoal: { code: 6, label: 'Gol de penalti', short: 'Gol penalti', icon: 'volleyball', shot: 'goal', penalty: true, tone: 'goal' },
-  penSave: { code: 13, label: 'Penalti parado', short: 'Penalti parado', icon: 'hand-palm', shot: 'save', penalty: true, tone: 'shot' },
+  penGoal: { code: 6, label: 'Gol de penalti', short: 'Gol penalti', icon: 'volleyball', shot: 'goal', penalty: true, spot: true, tone: 'goal' },
+  penSave: { code: 13, label: 'Penalti parado', short: 'Penalti parado', icon: 'hand-palm', shot: 'save', penalty: true, spot: true, tone: 'shot' },
   penMiss: { code: 13, label: 'Penalti fallado', short: 'Penalti fallado', icon: 'x', shot: 'out', penalty: true, tone: 'shot' },
   excl: { code: 2, label: 'Expulsión 20 s', short: 'Expulsado', icon: 'timer', rel: 'won', pos: true, personal: true, tone: 'foul' },
   penFoul: { code: 3, label: 'Falta de penalti', short: 'Hace penalti', icon: 'warning', rel: 'won', pos: true, personal: true, tone: 'foul' },
   loss: { label: 'Pierde balón', icon: 'arrow-down-right', pos: true, tone: 'play' },
+  counter: { label: 'Contrafalta', icon: 'prohibit', pos: true, tone: 'play' },
   steal: { label: 'Roba balón', icon: 'hand-grabbing', pos: true, tone: 'play' },
   defDisc: { code: 4, label: 'Exp. definitiva con sustitución disciplinaria', short: 'Def. disciplinaria', icon: 'user-minus', rel: 'won', pos: true, out: true, tone: 'foul' },
   defNoSub: { code: 5, label: 'Exp. definitiva sin sustitución', short: 'Def. sin sustit.', icon: 'prohibit', rel: 'won', pos: true, out: true, tone: 'foul' },
@@ -36,11 +38,12 @@ export const ACTIONS = {
 // el segundo protagonista (quien provoca, bloquea o para); falta saber qué rival la hizo.
 export const BUTTONS = {
   attack: [
-    { step: 'shot', label: 'Tiro', icon: 'volleyball', wide: true },
+    { step: 'shot', label: 'Tiro', icon: 'volleyball', main: true },
     { step: 'pen', label: 'Tira penalti', icon: 'crosshair-simple' },
-    { type: 'loss', label: 'Pierde balón', icon: 'arrow-down-right' },
     { type: 'excl', mirror: true, label: 'Provoca expulsión', icon: 'timer' },
     { type: 'penFoul', mirror: true, label: 'Provoca penalti', icon: 'warning' },
+    { type: 'loss', label: 'Pierde balón', icon: 'arrow-down-right' },
+    { type: 'counter', label: 'Contrafalta', icon: 'prohibit' },
   ],
   defence: [
     { type: 'steal', label: 'Roba balón', icon: 'hand-grabbing' },
@@ -49,7 +52,7 @@ export const BUTTONS = {
     { type: 'penFoul', label: 'Hace penalti', icon: 'warning' },
   ],
   keeper: [
-    { type: 'save', mirror: true, label: 'Parada', icon: 'hand-palm' },
+    { type: 'save', mirror: true, label: 'Parada', icon: 'hand-palm', main: true },
     { type: 'penSave', mirror: true, label: 'Para penalti', icon: 'hand-palm' },
   ],
   shot: [
@@ -72,14 +75,14 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- Partido ---------- */
 
-export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, now = Date.now() } = {}) {
+export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, now = Date.now() } = {}) {
   const teams = names.map((name) => {
-    const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '' }));
-    return { name: name.trim(), players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
+    const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '', ref: null }));
+    return { name: name.trim(), ref: null, players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
   });
   return {
     format: FORMAT, version: VERSION, id: uid(), createdAt: now, updatedAt: now, finished: false,
-    periods, periodSeconds: minutes * 60, only, field, swapped: false,
+    periods, periodSeconds: minutes * 60, only, field, goal, swapped: false,
     period: 1, clock: { running: false, remaining: minutes * 60, startedAt: 0 },
     teams, events: [],
   };
@@ -175,7 +178,7 @@ export const keeperOf = (m, ev) => keeperAt(m, 1 - ev.team, ev.period, ev.t);
 /* ---------- Acciones ---------- */
 
 export function addEvent(m, { type, team, player = null, period = m.period, t = Math.ceil(remaining(m)), at = Date.now(), ...rest }) {
-  const ev = { id: uid(), type, team, player: ACTIONS[type].team ? null : player, rel: null, pos: null, period, t, at, note: '', ...rest };
+  const ev = { id: uid(), type, team, player: ACTIONS[type].team ? null : player, rel: null, pos: null, spot: null, period, t, at, note: '', ...rest };
   m.events.push(ev);
   return ev;
 }
@@ -196,7 +199,7 @@ export function attackPos(ev, team = ev.team) {
 const EMPTY = () => ({
   goals: 0, shots: 0, saved: 0, blocked: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
   excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
-  loss: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
+  loss: 0, counter: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
 });
 
 function countOwn(s, type) {
@@ -284,11 +287,28 @@ export function shotZones(shots) {
   return z;
 }
 
+/** Zonas de la portería vista de frente: izquierda, centro y derecha, arriba y abajo. */
+export const SPOT_NAMES = ['arriba a la izquierda', 'arriba al centro', 'arriba a la derecha', 'abajo a la izquierda', 'abajo al centro', 'abajo a la derecha'];
+export const spotZone = (p) => (p.y < 0.5 ? 0 : 3) + (p.x < 1 / 3 ? 0 : p.x < 2 / 3 ? 1 : 2);
+export function spotZones(shots) {
+  const z = Array.from({ length: 6 }, () => ({ goals: 0, saves: 0, shots: 0 }));
+  for (const ev of shots) {
+    if (!ev.spot) continue;
+    const cell = z[spotZone(ev.spot)];
+    cell.shots++;
+    if (ACTIONS[ev.type].shot === 'goal') cell.goals++;
+    else cell.saves++;
+  }
+  return z;
+}
+
 /* ---------- Ficheros ---------- */
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const int = (v, lo, hi, dflt) => (Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : dflt);
 const id = (v) => (typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v) ? v : null);
+
+const point = (p) => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) } : null);
 
 /** Reconstruye un partido campo a campo: lo que venga de un fichero ajeno no se da por bueno. */
 export function normalizeMatch(raw) {
@@ -301,14 +321,14 @@ export function normalizeMatch(raw) {
   const teams = raw.teams.map((t) => {
     const seen = new Set();
     const players = (Array.isArray(t?.players) ? t.players : []).slice(0, 30)
-      .map((p) => ({ id: id(p?.id), cap: int(p?.cap, 0, 99, 0), name: str(p?.name, 40) }))
+      .map((p) => ({ id: id(p?.id), cap: int(p?.cap, 0, 99, 0), name: str(p?.name, 40), ref: id(p?.ref) }))
       .filter((p) => p.id && !seen.has(p.id) && seen.add(p.id));
     if (!players.length) throw new Error('El fichero está incompleto: falta la lista de jugadores.');
     const keepers = (Array.isArray(t.keepers) ? t.keepers : [])
       .filter((k) => seen.has(k?.player))
       .map((k) => ({ player: k.player, period: int(k.period, 1, periods, 1), t: int(k.t, 0, 5999, periodSeconds) }));
     if (!keepers.length) keepers.push({ player: players[0].id, period: 1, t: periodSeconds });
-    return { name: str(t.name, 40), players, keepers };
+    return { name: str(t.name, 40), ref: id(t.ref), players, keepers };
   });
   const has = (team, v) => (teams[team].players.some((p) => p.id === v) ? v : null);
   const used = new Set();
@@ -318,9 +338,8 @@ export function normalizeMatch(raw) {
       let eid = id(e.id);
       if (!eid || used.has(eid)) eid = uid();
       used.add(eid);
-      const pos = e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y) ? { x: clamp(e.pos.x, 0, 1), y: clamp(e.pos.y, 0, 1) } : null;
       return {
-        id: eid, type: e.type, team: e.team, player: has(e.team, e.player), rel: has(1 - e.team, e.rel), pos,
+        id: eid, type: e.type, team: e.team, player: has(e.team, e.player), rel: has(1 - e.team, e.rel), pos: point(e.pos), spot: ACTIONS[e.type].spot ? point(e.spot) : null,
         period: int(e.period, 1, periods, 1), t: int(e.t, 0, 5999, 0), at: int(e.at, 0, 1e14, 0), note: str(e.note, 200),
       };
     });
@@ -330,7 +349,7 @@ export function normalizeMatch(raw) {
     format: FORMAT, version: VERSION, id: id(raw.id) || uid(),
     createdAt: int(raw.createdAt, 0, 1e14, now), updatedAt: int(raw.updatedAt, 0, 1e14, now), finished: raw.finished === true,
     periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
-    field: raw.field !== false, swapped: raw.swapped === true, period: int(raw.period, 1, periods, 1),
+    field: raw.field !== false, goal: raw.goal !== false, swapped: raw.swapped === true, period: int(raw.period, 1, periods, 1),
     clock: {
       running: c.running === true,
       remaining: Number.isFinite(c.remaining) ? clamp(c.remaining, 0, 5999) : periodSeconds,

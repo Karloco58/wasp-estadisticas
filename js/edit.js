@@ -2,7 +2,7 @@
 import {
   ACTIONS, fmtTime, goToPeriod, isoDay, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
 } from './model.js';
-import { pool, posFromEvent } from './pool.js';
+import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { playerLabel } from './parts.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
@@ -31,6 +31,8 @@ export function editEvent(m, ev, done) {
       </div>
       ${a.pos ? `<div class="edit-pool"><p>${d.pos ? 'Toca el campo para mover la marca.' : 'Toca el campo para marcar el sitio.'} ${d.pos ? '<button type="button" class="link" data-act="nopos">Quitar marca</button>' : ''}</p>
         ${pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, dot: d.pos, dotType: d.type, act: 'pos' })}</div>` : ''}
+      ${a.spot ? `<div class="edit-pool"><p>${d.spot ? 'Toca la portería para mover la marca.' : 'Toca la portería para marcar dónde va el tiro.'} ${d.spot ? '<button type="button" class="link" data-act="nospot">Quitar marca</button>' : ''}</p>
+        ${goalView({ dot: d.spot, dotType: d.type, act: 'spot' })}</div>` : ''}
       <div class="row"><button type="button" class="danger" data-act="del">${icon('trash')}Borrar</button><span class="grow"></span>
         <button type="button" class="primary" data-act="ok">${icon('check')}Guardar</button></div>`;
     },
@@ -46,6 +48,8 @@ export function editEvent(m, ev, done) {
     act: (name, el, e) => {
       if (name === 'pos') { d.pos = posFromEvent(el, e, m.swapped); s.paint(); }
       if (name === 'nopos') { d.pos = null; s.paint(); }
+      if (name === 'spot') { d.spot = spotFromEvent(el, e); s.paint(); }
+      if (name === 'nospot') { d.spot = null; s.paint(); }
       if (name === 'del') {
         m.events = m.events.filter((x) => x.id !== ev.id);
         s.close();
@@ -58,6 +62,7 @@ export function editEvent(m, ev, done) {
         const a = ACTIONS[d.type];
         if (!a.rel) d.rel = null;
         if (!a.pos) d.pos = null;
+        if (!a.spot) d.spot = null;
         if (a.team) d.player = null;
         Object.assign(ev, d, { t });
         s.close();
@@ -117,13 +122,14 @@ export function editSettings(m, done) {
         <label>Partes<input type="number" name="periods" min="1" max="8" value="${m.periods}"></label>
         <label>Minutos por parte<input type="number" name="minutes" min="1" max="99" value="${m.periodSeconds / 60}"></label></div>
       <label class="check"><input type="checkbox" name="field" ${m.field ? 'checked' : ''}>Marcar el sitio en el campo</label>
+      <label class="check"><input type="checkbox" name="goal" ${m.goal ? 'checked' : ''}>Marcar en la portería dónde va el tiro</label>
       <label class="check"><input type="checkbox" name="swapped" ${m.swapped ? 'checked' : ''}>${esc(teamName(m, 0))} defiende la portería de la derecha</label>
       <div class="row end"><button type="button" class="primary" data-act="close">${icon('check')}Listo</button></div>`,
     change: (el) => {
       const n = Number(el.value);
       if (el.name === 'name0' || el.name === 'name1') m.teams[Number(el.name[4])].name = el.value.trim();
       if (el.name === 'only') m.only = el.value === '' ? null : n;
-      if (el.name === 'field' || el.name === 'swapped') m[el.name] = el.checked;
+      if (['field', 'goal', 'swapped'].includes(el.name)) m[el.name] = el.checked;
       if (el.name === 'date' && el.value) {
         const [y, mo, d] = el.value.split('-').map(Number);
         const date = new Date(m.createdAt);

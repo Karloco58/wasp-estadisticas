@@ -1,5 +1,5 @@
 // Piezas de pantalla que se repiten.
-import { ACTIONS, findPlayer, fmtTime, keeperAt, keeperOf, teamName } from './model.js';
+import { ACTIONS, SPOT_NAMES, findPlayer, fmtTime, keeperAt, keeperOf, spotZone, teamName } from './model.js';
 import { esc, icon } from './ui.js';
 
 /** Gorro: blanco el equipo A, azul el B y rojo el portero, como en el agua. */
@@ -21,6 +21,7 @@ export function eventText(m, ev) {
   let text = `${ev.period}ª ${fmtTime(ev.t)} · ${a.label} · ${who}`;
   if (a.rel && ev.rel) text += `. ${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'} ${playerLabel(m, 1 - ev.team, ev.rel)}`;
   if (a.shot === 'save') text += `. Portero: ${playerLabel(m, 1 - ev.team, keeperOf(m, ev))}`;
+  if (ev.spot) text += `. Va ${SPOT_NAMES[spotZone(ev.spot)]}`;
   return text;
 }
 

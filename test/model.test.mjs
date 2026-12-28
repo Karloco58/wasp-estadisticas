@@ -78,10 +78,31 @@ test('todos los botones llevan a una acción que existe', () => {
 
 test('se abren los partidos guardados con la versión anterior', () => {
   const m = match();
-  for (const type of Object.keys(M.ACTIONS)) if (type !== 'block') M.addEvent(m, { type, team: 0, player: p(m, 0, 7), at: T0 });
+  for (const type of Object.keys(M.ACTIONS)) if (!['block', 'counter'].includes(type)) M.addEvent(m, { type, team: 0, player: p(m, 0, 7), at: T0 });
   const [back] = M.parseFile(JSON.stringify({ ...m, version: 1 }));
   assert.deepEqual(back.events, m.events);
   assert.equal(back.version, M.VERSION);
+});
+
+test('la contrafalta es un dato aparte: ni balón perdido ni falta personal', () => {
+  const m = match();
+  M.addEvent(m, { type: 'counter', team: 0, player: p(m, 0, 7) });
+  const s = M.stats(m).players[0].get(p(m, 0, 7));
+  assert.equal(s.counter, 1); assert.equal(s.loss, 0);
+  assert.equal(M.capStatus(m, 0, p(m, 0, 7)).fouls, 0);
+});
+
+test('zonas de la portería: arriba y abajo, izquierda, centro y derecha', () => {
+  const m = match();
+  M.addEvent(m, { type: 'goal', team: 0, spot: { x: 0.1, y: 0.1 } });
+  M.addEvent(m, { type: 'penSave', team: 0, spot: { x: 0.9, y: 0.9 } });
+  M.addEvent(m, { type: 'save', team: 0 });
+  const z = M.spotZones(m.events);
+  assert.deepEqual(z[0], { goals: 1, saves: 0, shots: 1 });
+  assert.deepEqual(z[5], { goals: 0, saves: 1, shots: 1 });
+  assert.equal(z.reduce((n, x) => n + x.shots, 0), 2);
+  const [back] = M.parseFile(M.serializeMatch(m));
+  assert.deepEqual(back.events[0].spot, { x: 0.1, y: 0.1 });
 });
 
 test('dos porteros con el mismo gorro: cada acción va con quien estaba', () => {

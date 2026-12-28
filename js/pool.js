@@ -1,5 +1,5 @@
 // Dibujo del campo en SVG. Las unidades del dibujo son metros.
-import { POOL, flipPos, attackPos, ACTIONS } from './model.js';
+import { POOL, SPOT_NAMES, flipPos, attackPos, ACTIONS } from './model.js';
 import { esc } from './ui.js';
 
 const { length: L, width: W } = POOL;
@@ -57,11 +57,12 @@ export function pool({ names, swapped = false, dot = null, dotType = 'goal', eve
   </svg>`;
 }
 
+const clamp01 = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+
 /** De un toque en la pantalla a la posición guardada (0-1, con el equipo A atacando a la derecha). */
 export function posFromEvent(svg, e, swapped) {
   const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-  const c = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-  return flipPos({ x: c(pt.x / L), y: c(pt.y / W) }, swapped);
+  return flipPos({ x: clamp01(pt.x / L), y: clamp01(pt.y / W) }, swapped);
 }
 
 const HALF = 12.5;
@@ -89,4 +90,37 @@ export function halfPool({ shots, zones = null, label = () => '' }) {
     <rect x="0" y="0" width="${W}" height="${HALF}" class="water"/>
     ${h(2, 'dash red')}${h(5, 'dash red')}${h(6, 'dash yellow')}${h(HALF, 'dash white')}${h(0, 'end')}${v}
     <path class="goal" d="M8.42 0V-1.1H11.58V0"/>${cells}${dots}</svg>`;
+}
+
+// Portería reglamentaria: 3 m de ancho y 0,90 m de alto. Aquí se dibuja en decímetros.
+const GW = 30;
+const GH = 9;
+
+/**
+ * Portería vista de frente, como la ve quien tira.
+ * zones: [{ goals, saves, shots }] pinta los totales por zona. Con `act` se puede tocar.
+ */
+export function goalView({ events = [], dot = null, dotType = 'goal', zones = null, label = () => '', act = '' }) {
+  const net = [];
+  for (let x = 1.5; x < GW; x += 1.5) net.push(line(x, 0, x, GH, 'net'));
+  for (let y = 1.5; y < GH; y += 1.5) net.push(line(0, y, GW, y, 'net'));
+  const cells = zones ? zones.map((z, i) => {
+    const x = (i % 3) * (GW / 3);
+    const y = i < 3 ? 0 : GH / 2;
+    const rate = z.shots ? z.saves / z.shots : 0;
+    return `<g><title>${SPOT_NAMES[i]}: ${z.saves} paradas y ${z.goals} goles</title><rect class="zone" x="${x + 0.1}" y="${y + 0.1}" width="${GW / 3 - 0.2}" height="${GH / 2 - 0.2}" fill-opacity="${z.shots ? 0.1 + 0.7 * rate : 0}"/>
+      <text class="spot-n" x="${x + GW / 6}" y="${y + 2.35}">${z.shots ? `${Math.round(100 * rate)}%` : '–'}</text>
+      <text class="spot-p" x="${x + GW / 6}" y="${y + 3.75}">${z.shots ? `${z.saves} de ${z.shots}` : ''}</text></g>`;
+  }).join('') : '';
+  const guides = line(GW / 3, 0, GW / 3, GH, 'dash white') + line((2 * GW) / 3, 0, (2 * GW) / 3, GH, 'dash white') + line(0, GH / 2, GW, GH / 2, 'dash white');
+  return `<svg class="pool goalv" viewBox="-1.2 -1.2 ${GW + 2.4} ${GH + 2.6}" ${act ? `data-act="${act}" role="img"` : 'role="group"'} aria-label="Portería vista de frente">
+    <rect x="0" y="0" width="${GW}" height="${GH}" class="mouth"/>${net.join('')}${guides}
+    <rect x="-1.2" y="${GH}" width="${GW + 2.4}" height="1.4" class="water"/>
+    <path class="posts" d="M-.4 ${GH}V-.4H${GW + 0.4}V${GH}"/>${cells}
+    ${zones ? '' : events.map((ev) => hit(ev, ev.spot.x * GW, ev.spot.y * GH, label)).join('')}
+    ${dot ? mark(dotType, dot.x * GW, dot.y * GH, 0.75) : ''}</svg>`;
+}
+export function spotFromEvent(svg, e) {
+  const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return { x: clamp01(pt.x / GW), y: clamp01(pt.y / GH) };
 }

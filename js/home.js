@@ -47,6 +47,7 @@ export function homeView({ render, go, app }) {
           <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="4" required></label>
           <label>Minutos<input type="number" name="minutes" min="1" max="99" value="8" required></label></div>
           <label class="check full"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
+          <label class="check full"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
           <div class="row end full"><button class="yellow big">${icon('play')}Empezar</button></div></form>`,
     });
     s.el.querySelector('form').onsubmit = (e) => {
@@ -54,7 +55,7 @@ export function homeView({ render, go, app }) {
       const f = new FormData(e.target);
       const m = createMatch({
         names: [f.get('a'), f.get('b')], periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
-        only: f.get('only') === '' ? null : Number(f.get('only')), field: f.has('field'),
+        only: f.get('only') === '' ? null : Number(f.get('only')), field: f.has('field'), goal: f.has('goal'),
       });
       if (!saveMatch(m)) return;
       askPersistence();

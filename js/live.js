@@ -5,13 +5,14 @@ import {
 } from './model.js';
 import { saveMatch } from './store.js';
 import { cap, eventRow, playerLabel } from './parts.js';
-import { pool, posFromEvent } from './pool.js';
+import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { editClock, editEvent, editSettings } from './edit.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 export function liveView(m, { render, go }) {
   let sel = null; // { team, player, period, t }: gorro tocado y el momento en que se tocó
-  // Acción ya guardada a la que le faltan detalles: { ev, pos, who, field, title, name }.
+  // Acción ya guardada a la que le faltan detalles: { ev, steps, who, field, title, name }.
+  // `steps` = lo que queda por marcar en el dibujo, en orden: 'pos' (campo) y 'spot' (portería).
   // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player' o 'rel').
   let pending = null;
   let step = null; // 'shot', 'pen' o 'more': segunda pantalla de acciones
@@ -44,7 +45,7 @@ export function liveView(m, { render, go }) {
       <div class="grid">${grid}</div></section>`;
   }
 
-  const actionButton = (b) => `<button type="button" class="act ${b.tone || ''} ${b.wide ? 'wide' : ''}" ${b.step ? `data-act="step" data-step="${b.step}"` : `data-act="action" data-type="${b.type}" data-mirror="${b.mirror ? 1 : ''}"`} aria-label="${esc(b.full || b.label)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`;
+  const actionButton = (b) => `<button type="button" class="act ${b.tone || ''} ${b.wide ? 'wide' : ''} ${b.main ? 'main' : ''}" ${b.step ? `data-act="step" data-step="${b.step}"` : `data-act="action" data-type="${b.type}" data-mirror="${b.mirror ? 1 : ''}"`} aria-label="${esc(b.full || b.label)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`;
 
   /** Qué gorro falta por tocar, dicho con palabras. */
   function askWho({ ev, field }) {
@@ -55,14 +56,16 @@ export function liveView(m, { render, go }) {
 
   function centre() {
     if (pending) {
-      const { pos, who, title, name } = pending;
+      const { steps, who, title, name } = pending;
+      const draw = steps[0];
       const ask = [];
-      if (pos) ask.push('el sitio');
+      if (draw === 'pos') ask.push('el sitio');
+      if (draw === 'spot') ask.push('dónde va el tiro');
       if (who !== null) ask.push(askWho(pending));
       const text = ask.join(' y ');
       return `<section class="centre pend"><div class="msg"><p><b>${esc(title)}</b> ${esc(name)}<br><span>Apuntado. Toca ${text}.</span></p>
-        <button type="button" class="primary" data-act="done">${pos || who !== null ? 'Saltar' : 'Listo'}</button></div>
-        ${pos ? pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, act: 'pos' })
+        <button type="button" class="primary" data-act="skip">Saltar</button></div>
+        ${draw === 'spot' ? goalView({ act: 'spot' }) : draw ? pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, act: 'pos' })
           : `<div class="arrow ${who === 0 ? 'left' : 'right'}">${icon('arrow-left')}</div>`}</section>`;
     }
     if (sel) {
@@ -77,7 +80,7 @@ export function liveView(m, { render, go }) {
         body = `<div class="acts attack result">${buttons(BUTTONS[step])}</div>`;
       } else {
         body = `<div class="groups"><div class="group attack"><h3>Ataque</h3><div class="acts">${buttons(BUTTONS.attack)}</div></div>
-          <div class="group defence"><h3>Defensa</h3><div class="acts">${buttons(BUTTONS.defence)}${isKeeper ? buttons(BUTTONS.keeper) : ''}</div></div></div>`;
+          <div class="group defence"><h3>Defensa</h3><div class="acts">${isKeeper ? buttons(BUTTONS.keeper) : ''}${buttons(BUTTONS.defence)}</div></div></div>`;
       }
       return `<section class="centre"><div class="msg"><p><b>${step ? titles[step] : esc(teamName(m, sel.team))}</b> ${esc(playerLabel(m, sel.team, sel.player))} <span>${sel.period}ª ${fmtTime(sel.t)}</span></p>
         <div class="tools">${step ? `<button type="button" class="ghost" data-act="step" data-step="">${icon('arrow-left')}Volver</button>` : '<button type="button" class="ghost" data-act="step" data-step="more">Más</button>'}
@@ -124,8 +127,10 @@ export function liveView(m, { render, go }) {
     const who = (mirror || a.rel) && tracked(1 - team) ? 1 - team : null;
     const name = playerLabel(m, team, player);
     reset();
-    const pos = Boolean(m.field && a.pos);
-    if (pos || who !== null) pending = { ev, pos, who, field, title, name };
+    const steps = [];
+    if (m.field && a.pos) steps.push('pos');
+    if (m.goal && a.spot) steps.push('spot');
+    if (steps.length || who !== null) pending = { ev, steps, who, field, title, name };
     navigator.vibrate?.(15);
     commit();
     warnThirdFoul(ev);
@@ -136,7 +141,7 @@ export function liveView(m, { render, go }) {
     }
   }
   function closeIfComplete() {
-    if (pending && !pending.pos && pending.who === null) pending = null;
+    if (pending && !pending.steps.length && pending.who === null) pending = null;
     commit();
   }
 
@@ -172,7 +177,7 @@ export function liveView(m, { render, go }) {
       if (was !== m.swapped) toast('Cambio de campo: el dibujo se ha girado', { label: 'No girar', run: () => { m.swapped = was; commit(); } });
     },
     finish: () => { stopClock(m); m.finished = true; saveMatch(m); go(`p/${m.id}/datos`); },
-    field: () => { m.field = !m.field; if (pending && !m.field) { pending.pos = false; closeIfComplete(); } else commit(); toast(m.field ? 'Marcar el sitio: activado' : 'Marcar el sitio: desactivado'); },
+    field: () => { m.field = !m.field; if (pending && !m.field) { pending.steps = pending.steps.filter((x) => x !== 'pos'); closeIfComplete(); } else commit(); toast(m.field ? 'Marcar el sitio: activado' : 'Marcar el sitio: desactivado'); },
     pin: (el) => {
       const team = Number(el.dataset.team);
       m.only = m.only === team ? null : team;
@@ -210,8 +215,10 @@ export function liveView(m, { render, go }) {
       commit();
       toast(`${teamName(m, team)}: portero, ${playerLabel(m, team, player)}`);
     },
-    pos: (el, e) => { pending.ev.pos = posFromEvent(el, e, m.swapped); pending.pos = false; closeIfComplete(); },
-    done: () => { pending = null; render(); },
+    pos: (el, e) => { pending.ev.pos = posFromEvent(el, e, m.swapped); pending.steps.shift(); closeIfComplete(); },
+    spot: (el, e) => { pending.ev.spot = spotFromEvent(el, e); pending.steps.shift(); closeIfComplete(); },
+    // Salta solo lo que se está pidiendo en el dibujo; si era lo último, cierra.
+    skip: () => { pending.steps.shift(); if (!pending.steps.length) pending = null; render(); },
     undo: () => {
       const last = m.events.reduce((x, y) => (y.at >= x.at ? y : x));
       m.events = m.events.filter((x) => x !== last);
