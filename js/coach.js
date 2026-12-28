@@ -3,7 +3,7 @@ import { SPOT_NAMES, isoDay, spotZone, spotZones } from './model.js';
 import { addKeeperTo, createTeam, fixedKeepers, person, sortedPeople } from './squad.js';
 import { KINDS, RESULTS, addKeeper, addShot, bestAndWorst, buckets, createTraining, groupOf, keeperKey, keepersIn, progress, rateOf, setDay, shotsBy, tally } from './training.js';
 import { deleteTraining, listMatches, listTeams, listTrainings, loadTeam, saveTeam, saveTraining } from './store.js';
-import { goalView, mark, spotFromEvent } from './pool.js';
+import { MANY_SHOTS, goalPanel, goalView, spotFromEvent, zonePick } from './pool.js';
 import { shareTraining } from './share.js';
 import { stayAwake } from './awake.js';
 import { esc, icon, sheet, toast } from './ui.js';
@@ -224,7 +224,6 @@ export function trainingView(t, { render, go }) {
 /* ---------- Estadísticas ---------- */
 
 export const segment = (act, list, value, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([v, l]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
-const key = (type, text) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(type, 0, 0, 0.7)}</svg>${text}</span>`;
 
 /** Tabla con los porteros comparados. rows: [{ name, shots }] */
 export function compareTable(rows) {
@@ -235,24 +234,24 @@ export function compareTable(rows) {
 }
 
 /** Portería con los tiros y, en palabras, dónde para más y dónde le meten más. */
-export function goalCard({ shots, zones, picked, label }) {
+export function goalCard({ shots, zones, only, picked, label }) {
   const placed = shots.filter((s) => s.spot);
+  const byZone = zones ?? placed.length > MANY_SHOTS;
   const r = tally(shots);
   const z = spotZones(placed);
   const { best, worst } = bestAndWorst(z);
-  const pick = placed.find((s) => s.id === picked);
   return `<section class="card map"><h2>En la portería</h2><p class="lead"><b>${r.save}</b> ${r.save === 1 ? 'parada' : 'paradas'} de <b>${plural(r.target, 'tiro', 'tiros')}</b> a puerta (${percent(r)})</p>
-    ${goalView({ events: placed, zones: zones ? z : null, label })}
-    <div class="legend">${zones ? 'Porcentaje de paradas en cada zona.' : key('goal', 'Gol') + key('save', 'Parado')}</div>${pick && !zones ? `<p class="picked">${esc(label(pick))}</p>` : ''}
-    ${best ? `<p>Donde más para: <b>${SPOT_NAMES[best.i]}</b> (${best.saves} de ${best.shots}).</p>` : ''}${worst ? `<p>Donde más le meten: <b>${SPOT_NAMES[worst.i]}</b> (${plural(worst.goals, 'gol', 'goles')} en ${worst.shots} tiros).</p>` : ''}
-    ${best || worst ? '' : '<p class="hint">Con al menos dos zonas de tres tiros o más, aquí se dirá dónde para más y dónde le meten más.</p>'}
+    <div class="filters">${zonePick(byZone)}</div>${goalPanel({ events: placed, zones: byZone, only, picked, label, note: (s) => `<p class="picked">${esc(label(s))}</p>` })}
+    ${best ? `<p>Zona más fuerte: <b>${SPOT_NAMES[best.i]}</b> (${plural(best.saves, 'parada', 'paradas')} de ${best.shots} tiros).</p>` : ''}${worst ? `<p>Zona más débil: <b>${SPOT_NAMES[worst.i]}</b> (${plural(worst.goals, 'gol', 'goles')} de ${worst.shots} tiros).</p>` : ''}
+    ${best || worst ? '' : '<p class="hint">Con al menos dos zonas de tres tiros o más, aquí saldrán la más fuerte y la más débil.</p>'}
     <p class="hint">Vista de frente, como la ve quien tira.${r.target - placed.length ? ` ${r.target - placed.length} sin sitio marcado.` : ''}</p></section>`;
 }
 
 export function trainingStats(t, { render, go }) {
   const team = loadTeam(t.team);
   let who = '';
-  let zones = false;
+  let zones = null; // sin elegir: según cuántos tiros haya
+  let only = '';
   let picked = null;
   const keeperName = (id) => nameIn(team, t.keepers.find((k) => k.id === id));
   const shooterName = (s) => (s.shooter ? person(team || { players: [] }, s.shooter.ref)?.name || s.shooter.name : '');
@@ -266,8 +265,8 @@ export function trainingStats(t, { render, go }) {
         <div class="tools"><button type="button" class="ghost" data-act="take">${icon('pencil-simple')}<span class="lbl">Apuntar</span></button><button type="button" class="primary" data-act="share">${icon('share-network')}<span class="lbl">Compartir</span></button></div></header>
       <main class="stats">${demoNote(t)}<div class="filters">${dayInput(t.createdAt)}</div>${t.shots.length ? `<section class="card"><h2>Porteros</h2>${compareTable(t.keepers.map((k) => ({ name: nameIn(team, k), shots: t.shots.filter((s) => s.keeper === k.id) })))}
           <button type="button" class="ghost" data-act="all">${icon('chart-line-up')}Ver la evolución</button></section>
-        <div class="filters">${t.keepers.length > 1 ? segment('who', [['', 'Todos'], ...t.keepers.map((k) => [k.id, nameIn(team, k)])], who, 'Portero') : ''}${segment('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo')}</div>
-        ${goalCard({ shots, zones, picked, label })}
+        <div class="filters">${t.keepers.length > 1 ? segment('who', [['', 'Todos'], ...t.keepers.map((k) => [k.id, nameIn(team, k)])], who, 'Portero') : ''}</div>
+        ${goalCard({ shots, zones, only, picked, label })}
         ${shooters.size ? `<section class="card"><h2>Quién tira</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th><th>Goles</th><th>Tiros</th><th>Acierto</th></tr></thead><tbody>${[...shooters.values()].map((l) => ({ l, r: tally(l) })).sort((a, b) => b.r.goal - a.r.goal || a.r.total - b.r.total).map(({ l, r }) => `<tr><th>${esc(shooterName(l[0]))}</th><td>${r.goal}</td><td>${r.total}</td><td><b>${Math.round((100 * r.goal) / r.total)}%</b></td></tr>`).join('')}</tbody></table></div></section>` : ''}
         <section class="card"><h2>Todos los tiros</h2><p class="hint">Toca cualquiera para corregirlo.</p><ol class="log">${shots.map((s) => `<li><button type="button" class="ev ${TONES[s.type]}" data-act="edit" data-id="${s.id}"><span class="ev-t">${t.shots.indexOf(s) + 1}</span><span class="ev-l">${icon(RESULT_ICONS[s.type])}<span>${RESULTS[s.type]} <em>${esc(keeperName(s.keeper))}${s.shooter ? `, tira ${esc(shooterName(s))}` : ''}</em></span></span></button></li>`).reverse().join('')}</ol></section>`
         : '<section class="card"><p class="hint">Todavía no hay tiros apuntados en esta sesión.</p></section>'}
@@ -308,6 +307,7 @@ export function trainingStats(t, { render, go }) {
     share: () => shareTraining(t),
     who: (el) => { who = el.dataset.v; render(); },
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },
+    only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
     edit: (el) => editShot(t.shots.find((s) => s.id === el.dataset.id)),
     del: () => {
@@ -369,7 +369,8 @@ export function evolutionView(path, { render, go }) {
   let who = rest.join('-');
   let step = null; // sin elegir: por semanas si hay muchas sesiones
   let range = '';
-  let zones = true;
+  let zones = null;
+  let only = '';
   let picked = null;
   let point = null;
   const onResize = () => render();
@@ -410,8 +411,7 @@ export function evolutionView(path, { render, go }) {
         ${sessions.length > 1 ? progressCard(shown.map((k) => ({ k, n: Math.min(k.n, MAX_LINES - 1), p: progress(sessions, k.key) }))) : ''}
         <section class="card"><h2>Todo el periodo junto</h2>${compareTable(shown.map((k) => ({ name: k.name, shots: sessions.flatMap((t) => shotsBy(t, k.key)) })))}</section>
         ${sessions.length > 3 ? `<section class="card"><h2>La portería, antes y ahora</h2><p class="hint">Porcentaje de paradas en cada zona${who ? ` de ${esc(shown[0].name)}` : ', con todos los porteros'}.</p><div class="halves">${halves.map((l, i) => `<figure><figcaption>${i ? 'Segunda mitad' : 'Primera mitad'} <b>${percent(tally(l))}</b></figcaption>${goalView({ events: l.filter((s) => s.spot), zones: spotZones(l.filter((s) => s.spot)) })}</figure>`).join('')}</div></section>` : ''}
-        <div class="filters">${segment('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo')}</div>
-        ${goalCard({ shots, zones, picked, label })}
+        ${goalCard({ shots, zones, only, picked, label })}
         <section class="card"><h2>Datos de ${stepName}</h2><div class="scroll-x"><table class="tb by-day"><thead><tr><th></th>${shown.map((k) => `<th>${esc(k.name)}</th>`).join('')}</tr></thead><tbody>${[...cols].reverse().map((c) => `<tr><th>${by === 'session' ? `<button type="button" class="link" data-act="open" data-id="${c.sessions[0].id}">${c.label}</button>` : c.label}</th>${shown.map((k) => `<td>${cell(c, k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${by === 'session' ? '<p class="hint">Toca un día para abrir ese entrenamiento.</p>' : ''}</section>`
         : `<section class="card"><p class="hint">Todavía no hay sesiones de ${KINDS[kind].toLowerCase()} con tiros apuntados.</p></section>`}
       ${all.length && inGroup()[0].demo ? `<div class="row"><button type="button" class="danger" data-act="deldemo">${icon('trash')}Borrar la demo</button></div>` : ''}</main></div>`;
@@ -425,6 +425,7 @@ export function evolutionView(path, { render, go }) {
     step: pick((v) => { step = v; }),
     who: (el) => { who = el.dataset.v; picked = null; render(); },
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },
+    only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
     point: (el) => { const i = Number(el.dataset.i); point = point === i ? null : i; render(); },
     open: (el) => go(`t/${el.dataset.id}/datos`),

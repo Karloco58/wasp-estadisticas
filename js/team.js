@@ -1,11 +1,11 @@
 // Equipo guardado y ficha de cada jugador, sumando todos sus partidos.
-import { ACTIONS, MAX_CAPS, keeperOf, pct, score, shotZones, spotZones, teamName } from './model.js';
+import { ACTIONS, MAX_CAPS, keeperOf, pct, score, shotZones, teamName } from './model.js';
 import { addPerson, careers, norm, person, shotsOf, sidesOf, sortedPeople, sum } from './squad.js';
 import { deleteTeam, listMatches, saveTeam } from './store.js';
 import { trainingCard } from './coach.js';
 import { pairSheet, renamePerson } from './pair.js';
 import { cap, eventText } from './parts.js';
-import { goalView, halfPool, mark } from './pool.js';
+import { MANY_SHOTS, goalPanel, halfPool, mark, zonePick } from './pool.js';
 import { keeperTable, statsTable } from './tables.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
@@ -148,7 +148,8 @@ export function playerView(team, id, { render, go }) {
   const p = person(team, id);
   const sides = sidesOf(team, listMatches());
   let metric = null;
-  let zones = false;
+  let chosenZones = null; // sin elegir: según cuántos tiros haya
+  let only = '';
   let picked = null;
 
   const key = (type, text) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(type, 0, 0, 0.7)}</svg>${text}</span>`;
@@ -178,20 +179,19 @@ export function playerView(team, id, { render, go }) {
     const aimed = shots.filter((e) => e.spot);
     const stopped = against.filter((e) => e.spot);
     const pick = [...from.keys()].find((e) => e.id === picked);
-    const seg = `<div class="seg" role="group" aria-label="Forma de verlo"><button type="button" data-act="zones" data-v="" aria-pressed="${!zones}">Puntos</button><button type="button" data-act="zones" data-v="1" aria-pressed="${zones}">Zonas</button></div>`;
-    const note = (list) => (pick && !zones && list.includes(pick) ? `<p class="picked">${esc(label(pick))}</p>` : '');
+    const zones = chosenZones ?? Math.max(stopped.length, placed.length, aimed.length) > MANY_SHOTS;
+    const line = (e) => `<p class="picked">${esc(label(e))}</p>`;
+    const note = (list) => (pick && !zones && list.includes(pick) ? line(pick) : '');
     const caps = [...new Set(rows.map((r) => r.player.cap))].sort((a, b) => a - b);
     return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="back" aria-label="Volver al equipo">${icon('arrow-left')}</button><h1>${esc(p.name)} <small>${esc(team.name)}</small></h1></header>
-      <main class="stats"><div class="filters">${filterButton(team, sides)}${n ? seg : ''}</div>
+      <main class="stats"><div class="filters">${filterButton(team, sides)}${n ? zonePick(zones) : ''}</div>
       ${n ? `<section class="card"><div class="tiles"><div><b>${n}</b>${n === 1 ? 'partido' : 'partidos'}</div>${received ? `<div><b>${pct(k.saves, received)}</b>de paradas</div>` : ''}<div><b>${s.goals}</b>${s.goals === 1 ? 'gol' : 'goles'}</div><div><b>${pct(s.goals, s.shots)}</b>de acierto</div><div><b>${caps.join(', ')}</b>${caps.length === 1 ? 'gorro' : 'gorros'}</div></div></section>
       <div class="duo"><section class="card"><h2>Totales</h2><table class="tb tight"><thead><tr><th></th><th>Total</th><th>Por partido</th></tr></thead><tbody>${facts.map(([l, v]) => `<tr><th>${l}</th><td class="${v ? '' : 'z'}">${v}</td><td class="${v ? '' : 'z'}">${avg(v)}</td></tr>`).join('')}</tbody></table></section>
         ${chart(rows, received > 0)}</div>
-      ${received ? `<section class="card map"><h2>En la portería</h2><p class="lead"><b>${k.saves}</b> ${k.saves === 1 ? 'parada' : 'paradas'} de <b>${received}</b> ${received === 1 ? 'tiro' : 'tiros'} a puerta (${pct(k.saves, received)})</p>${goalView({ events: stopped, zones: zones ? spotZones(stopped) : null, label })}
-        <div class="legend">${zones ? 'Porcentaje de paradas en cada zona.' : key('goal', 'Gol') + key('save', 'Parado')}</div>${note(stopped)}<p class="hint">Vista de frente, como la ve quien tira.${received - stopped.length ? ` ${received - stopped.length} sin sitio marcado.` : ''}</p></section>` : ''}
+      ${received ? `<section class="card map"><h2>En la portería</h2><p class="lead"><b>${k.saves}</b> ${k.saves === 1 ? 'parada' : 'paradas'} de <b>${received}</b> ${received === 1 ? 'tiro' : 'tiros'} a puerta (${pct(k.saves, received)})</p>${goalPanel({ events: stopped, zones, only, picked, label, note: line })}<p class="hint">Vista de frente, como la ve quien tira.${received - stopped.length ? ` ${received - stopped.length} sin sitio marcado.` : ''}</p></section>` : ''}
       ${shots.length ? `<div class="duo"><section class="card map"><h2>Desde dónde tira</h2>${halfPool({ shots: placed, zones: zones ? shotZones(placed) : null, label })}
         <div class="legend">${zones ? 'Goles y tiros por zona.' : key('goal', 'Gol') + key('save', 'Parado') + key('block', 'Bloqueado') + key('post', 'Palo') + key('out', 'Fuera')}</div>${note(placed)}</section>
-        <section class="card map"><h2>A qué parte de la portería tira</h2>${goalView({ events: aimed, zones: zones ? spotZones(aimed) : null, count: 'goals', label })}
-        <div class="legend">${zones ? 'Porcentaje de goles en cada zona.' : key('goal', 'Gol') + key('save', 'Parado')}</div>${note(aimed)}</section></div>` : ''}
+        <section class="card map"><h2>A qué parte de la portería tira</h2>${goalPanel({ events: aimed, zones, only, count: 'goals', picked, label, note: line })}</section></div>` : ''}
       <section class="card"><h2>Partido a partido</h2>${statsTable([...rows].reverse().map((r) => ({ head: `<button type="button" class="link" data-act="match" data-id="${r.m.id}">${day(r.m.createdAt, false)} · ${esc(rival(r))}</button>`, lead: [cap(r.i, r.player.cap), result(r)], s: r.s })).concat({ head: 'Total', lead: ['', ''], s }), ['Gorro', 'Resultado'])}
         <p class="hint">Cuentan los partidos en los que tiene alguna acción apuntada.</p></section>`
       : '<section class="card"><p class="hint">No hay acciones apuntadas de este jugador en los partidos elegidos.</p></section>'}${trainingCard(team, id)}</main></div>`;
@@ -202,7 +202,8 @@ export function playerView(team, id, { render, go }) {
     training: (el) => go(`t/todo/${el.dataset.v}`),
     match: (el) => go(`p/${el.dataset.id}/datos`),
     filter: () => filterSheet(team, sides, render),
-    zones: (el) => { zones = Boolean(el.dataset.v); render(); },
+    zones: (el) => { chosenZones = Boolean(el.dataset.v); render(); },
+    only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
   };
   return { title: p.name, html, act: (name, el) => acts[name]?.(el), change: (el) => { if (el.name === 'metric') { metric = el.value; render(); } } };

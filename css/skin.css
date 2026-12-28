@@ -259,3 +259,5 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
   .turns.four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } .turns.four button { min-height: 48px; }
   .tb.by-day th, .tb.by-day td { padding-left: 3px; padding-right: 3px; } .stats .seg button { padding: 0 9px; }
 }
+.goalv.some .mk { opacity: .8; } .goalv.many .mk { opacity: .6; }
+.map .filters { margin-bottom: 8px; }

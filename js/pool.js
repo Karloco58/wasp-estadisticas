@@ -1,5 +1,5 @@
 // Dibujo del campo en SVG. Las unidades del dibujo son metros.
-import { POOL, SPOT_NAMES, flipPos, attackPos, ACTIONS } from './model.js';
+import { POOL, SPOT_NAMES, flipPos, attackPos, spotZones, ACTIONS } from './model.js';
 import { esc } from './ui.js';
 
 const { length: L, width: W } = POOL;
@@ -31,8 +31,8 @@ export function mark(type, x, y, r = 0.62) {
 }
 
 /** Marca con zona de toque amplia; `label` es lo que se lee al pasar o tocar. */
-const hit = (ev, x, y, label) =>
-  `<g class="hit" data-act="mark" data-id="${ev.id}" tabindex="0" role="button" aria-label="${esc(label(ev))}"><title>${esc(label(ev))}</title><circle cx="${x}" cy="${y}" r="1.3" class="touch"/>${mark(ev.type, x, y)}</g>`;
+const hit = (ev, x, y, label, size = 1) =>
+  `<g class="hit" data-act="mark" data-id="${ev.id}" tabindex="0" role="button" aria-label="${esc(label(ev))}"><title>${esc(label(ev))}</title><circle cx="${x}" cy="${y}" r="${1.3 * size}" class="touch"/>${mark(ev.type, x, y, 0.62 * size)}</g>`;
 
 /**
  * Campo entero, tal como se ve desde la grada.
@@ -99,28 +99,53 @@ const GH = 9;
 /**
  * Portería vista de frente, como la ve quien tira.
  * zones: [{ goals, saves, shots }] pinta los totales por zona, contando `count` ('saves' o 'goals').
+ * share: 'goals' o 'saves' pinta en su lugar el reparto: cuántos de todos ellos van a cada zona.
  * Con `act` se puede tocar.
  */
-export function goalView({ events = [], dot = null, dotType = 'goal', zones = null, count = 'saves', label = () => '', act = '' }) {
+export function goalView({ events = [], dot = null, dotType = 'goal', zones = null, count = 'saves', share = '', label = () => '', act = '' }) {
   const net = [];
   for (let x = 1.5; x < GW; x += 1.5) net.push(line(x, 0, x, GH, 'net'));
   for (let y = 1.5; y < GH; y += 1.5) net.push(line(0, y, GW, y, 'net'));
+  const all = share && zones ? zones.reduce((n, z) => n + z[share], 0) : 0;
+  // Cuantos más tiros, más pequeños y transparentes: así se ve dónde se amontonan.
+  const [size, thin] = events.length > 250 ? [0.45, 'many'] : events.length > 60 ? [0.7, 'some'] : [1, ''];
   const cells = zones ? zones.map((z, i) => {
     const x = (i % 3) * (GW / 3);
     const y = i < 3 ? 0 : GH / 2;
-    const rate = z.shots ? z[count] / z.shots : 0;
-    return `<g><title>${SPOT_NAMES[i]}: ${z.saves} paradas y ${z.goals} goles</title><rect class="zone" x="${x + 0.1}" y="${y + 0.1}" width="${GW / 3 - 0.2}" height="${GH / 2 - 0.2}" fill-opacity="${z.shots ? 0.1 + 0.7 * rate : 0}"/>
-      <text class="spot-n" x="${x + GW / 6}" y="${y + 2.35}">${z.shots ? `${Math.round(100 * rate)}%` : '–'}</text>
-      <text class="spot-p" x="${x + GW / 6}" y="${y + 3.75}">${z.shots ? `${z[count]} de ${z.shots}` : ''}</text></g>`;
+    const n = z[share || count];
+    const of = share ? all : z.shots;
+    const rate = of ? n / of : 0;
+    return `<g><title>${SPOT_NAMES[i]}: ${z.saves} paradas y ${z.goals} goles</title><rect class="zone" x="${x + 0.1}" y="${y + 0.1}" width="${GW / 3 - 0.2}" height="${GH / 2 - 0.2}" fill-opacity="${of ? 0.1 + 0.7 * (share ? Math.min(1, rate * 2.5) : rate) : 0}"/>
+      <text class="spot-n" x="${x + GW / 6}" y="${y + 2.35}">${of ? `${Math.round(100 * rate)}%` : '–'}</text>
+      <text class="spot-p" x="${x + GW / 6}" y="${y + 3.75}">${of ? `${n} de ${of}` : ''}</text></g>`;
   }).join('') : '';
   const guides = line(GW / 3, 0, GW / 3, GH, 'dash white') + line((2 * GW) / 3, 0, (2 * GW) / 3, GH, 'dash white') + line(0, GH / 2, GW, GH / 2, 'dash white');
-  return `<svg class="pool goalv" viewBox="-1.2 -1.2 ${GW + 2.4} ${GH + 2.6}" ${act ? `data-act="${act}" role="img"` : 'role="group"'} aria-label="Portería vista de frente">
+  return `<svg class="pool goalv ${thin}" viewBox="-1.2 -1.2 ${GW + 2.4} ${GH + 2.6}" ${act ? `data-act="${act}" role="img"` : 'role="group"'} aria-label="Portería vista de frente">
     <rect x="0" y="0" width="${GW}" height="${GH}" class="mouth"/>${net.join('')}${guides}
     <rect x="-1.2" y="${GH}" width="${GW + 2.4}" height="1.4" class="water"/>
     <path class="posts" d="M-.4 ${GH}V-.4H${GW + 0.4}V${GH}"/>${cells}
-    ${zones ? '' : events.map((ev) => hit(ev, ev.spot.x * GW, ev.spot.y * GH, label)).join('')}
+    ${zones ? '' : events.map((ev) => hit(ev, ev.spot.x * GW, ev.spot.y * GH, label, size)).join('')}
     ${dot ? mark(dotType, dot.x * GW, dot.y * GH, 0.75) : ''}</svg>`;
 }
+/** Con más tiros que estos, la portería se abre por zonas: los puntos ya no se distinguen. */
+export const MANY_SHOTS = 40;
+const ONLY = { goals: 'goal', saves: 'save' };
+const seg = (act, list, value, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([v, l]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === value}">${l}</button>`).join('')}</div>`;
+export const zonePick = (zones) => seg('zones', [['', 'Puntos'], ['1', 'Zonas']], zones ? '1' : '', 'Forma de verlo');
+
+/** Portería con su filtro de goles o paradas y su leyenda. only: '', 'goals' o 'saves'. */
+export function goalPanel({ events, zones, only = '', count = 'saves', picked = null, note = () => '', label }) {
+  const list = only ? events.filter((ev) => ACTIONS[ev.type].shot === ONLY[only]) : events;
+  const key = (type, text) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(type, 0, 0, 0.7)}</svg>${text}</span>`;
+  const what = { goals: 'goles', saves: 'paradas' };
+  const pick = !zones && list.find((ev) => ev.id === picked);
+  const total = (k) => events.filter((ev) => ACTIONS[ev.type].shot === ONLY[k]).length;
+  return `<div class="filters">${seg('only', [['', 'Todos'], ['goals', `Goles (${total('goals')})`], ['saves', `Paradas (${total('saves')})`]], only, 'Qué tiros se ven')}</div>
+    ${goalView({ events: list, zones: zones ? spotZones(events) : null, count, share: only, label })}
+    <div class="legend">${zones ? (only ? `De todos los ${what[only]}`.replace('todos los paradas', 'todas las paradas') + ', qué parte va a cada zona.' : `Porcentaje de ${what[count]} en cada zona.`)
+      : (only === 'saves' ? '' : key('goal', 'Gol')) + (only === 'goals' ? '' : key('save', 'Parado'))}</div>${pick ? note(pick) : ''}`;
+}
+
 export function spotFromEvent(svg, e) {
   const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   return { x: clamp01(pt.x / GW), y: clamp01(pt.y / GH) };

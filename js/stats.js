@@ -1,13 +1,13 @@
 // Estadísticas de un partido: resumen, jugadores, campo y cronología.
 import {
-  ACTIONS, findPlayer, hasActivity, keeperOf, pct, playerOrder, score, shotZones, sortedEvents, spotZones, stats, teamName,
+  ACTIONS, findPlayer, hasActivity, keeperOf, pct, playerOrder, score, shotZones, sortedEvents, stats, teamName,
 } from './model.js';
 import { saveMatch } from './store.js';
 import { shareMatch } from './share.js';
 import { editEvent, editSettings } from './edit.js';
 import { cap, capOf, eventRow, eventText, playerLabel } from './parts.js';
 import { keeperTable, statsTable } from './tables.js';
-import { goalView, halfPool, mark, pool } from './pool.js';
+import { goalPanel, halfPool, mark, pool, zonePick } from './pool.js';
 import { esc, icon } from './ui.js';
 
 const TABS = [['resumen', 'Resumen'], ['jugadores', 'Jugadores'], ['campo', 'Campo'], ['porteria', 'Portería'], ['acciones', 'Acciones']];
@@ -25,12 +25,12 @@ export function statsView(m, { render, go }) {
   let player = '';
   let map = 'shot';
   let zones = false;
+  let only = '';
   let picked = null;
   const commit = () => { saveMatch(m); render(); };
   const names = [teamName(m, 0), teamName(m, 1)];
 
   const key = (type, text) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(type, 0, 0, 0.7)}</svg>${text}</span>`;
-  const zonePick = () => `<div class="seg" role="group" aria-label="Forma de verlo"><button type="button" data-act="zones" data-v="" aria-pressed="${!zones}">Puntos</button><button type="button" data-act="zones" data-v="1" aria-pressed="${zones}">Zonas</button></div>`;
   const pickedLine = (ev) => `<p class="picked">${esc(eventText(m, ev))} <button type="button" class="link" data-act="edit" data-id="${ev.id}">Editar</button></p>`;
   const teamPick = () => `<div class="seg" role="group" aria-label="Equipo">${names.map((n, i) => `<button type="button" data-act="team" data-v="${i}" aria-pressed="${team === i}">${esc(n)}</button>`).join('')}</div>`;
 
@@ -97,15 +97,12 @@ export function statsView(m, { render, go }) {
     const placed = mine.filter((e) => e.spot);
     const saves = mine.filter((e) => ACTIONS[e.type].shot === 'save').length;
     const label = (e) => eventText(m, e);
-    const chosen = !zones && placed.find((e) => e.id === picked);
     return `<div class="filters">${teamPick()}
         <select name="player" aria-label="Portero"><option value="">Todos los porteros</option>${ids.map((id) => `<option value="${id}" ${id === player ? 'selected' : ''}>${esc(playerLabel(m, team, id))}</option>`).join('')}</select>
-        ${zonePick()}</div>
+        ${zonePick(zones)}</div>
       <section class="card map"><h2>Portería de ${esc(names[team])}</h2><p class="lead"><b>${saves}</b> ${saves === 1 ? 'parada' : 'paradas'} de <b>${mine.length}</b> ${mine.length === 1 ? 'tiro' : 'tiros'} a puerta (${pct(saves, mine.length)})</p>
-        ${goalView({ events: placed, zones: zones ? spotZones(placed) : null, label })}
-        ${zones ? '' : `<div class="legend">${key('goal', 'Gol')}${key('save', 'Parado')}</div>`}
-        ${chosen ? pickedLine(chosen) : ''}
-        <p class="hint">Vista de frente, como la ve quien tira. ${zones ? 'Porcentaje de paradas en cada zona. ' : ''}${mine.length - placed.length ? `${mine.length - placed.length} sin sitio marcado.` : ''}</p></section>`;
+        ${goalPanel({ events: placed, zones, only, picked, label, note: pickedLine })}
+        <p class="hint">Vista de frente, como la ve quien tira. ${mine.length - placed.length ? `${mine.length - placed.length} sin sitio marcado.` : ''}</p></section>`;
   }
 
   function html() {
@@ -132,6 +129,7 @@ export function statsView(m, { render, go }) {
     tab: (el) => { tab = el.dataset.v; player = ''; picked = null; render(); window.scrollTo(0, 0); },
     team: (el) => { team = Number(el.dataset.v); player = ''; picked = null; render(); },
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },
+    only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
     edit: (el) => editEvent(m, m.events.find((x) => x.id === el.dataset.id), commit),
   };
