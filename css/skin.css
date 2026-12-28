@@ -73,7 +73,7 @@ input::placeholder { color: var(--mute); }
 .capb:has(.gk)::before { background: var(--keeper) !important; }
 .capb .cap, .capb .cap.a, .capb .cap.b, .capb .cap.gk { background: none; clip-path: none; height: auto; width: auto; font-size: calc(var(--w) * .37); font-weight: 700; }
 .t0 .capb .cap { color: var(--on-home); } .t0 .capb { color: var(--on-home); } .t1 .capb { color: #fff; } .capb:has(.gk), .capb .cap.gk { color: #fff !important; }
-.capb .nm { font-size: clamp(.64rem, calc(var(--w) * .21), 1.05rem); line-height: 1; max-width: 86%; font-weight: 600; margin-top: -1px; }
+.capb .nm { font-size: clamp(.64rem, calc(var(--w) * .21), 1.05rem); line-height: 1.1; max-width: 90%; font-weight: 600; margin-top: -1px; }
 .capb .dots { position: absolute; inset: auto 0 calc(var(--w) * .12); display: flex; justify-content: center; gap: 2px; } .capb .dots:empty { display: none; } .dots i { width: 5px; height: 5px; background: var(--foul); box-shadow: 0 0 0 1px var(--ground); }
 .grid.has-sel .capb:not(.sel) { opacity: .38; }
 .capb.sel { background: none; } .capb.sel::before { background: var(--aqua) !important; inset: 0; } .capb.sel, .capb.sel .cap { color: var(--on-aqua) !important; }
@@ -168,6 +168,28 @@ body:has(.live) #toast { font-size: .88rem; max-width: min(36vw, 480px); }
   .hud .side.b::before { content: "-"; font: 800 1.9rem/1 var(--num); color: var(--mute); }
   body:has(.live) #toast { max-width: calc(100vw - 72px); }
 }
-@media (max-height: 325px), (max-height: 600px) and (orientation: portrait) {
+@media (max-height: 325px), (max-height: 660px) and (orientation: portrait) {
   .group h3 { font-size: .88rem; line-height: 16px; } .group .act.act { font-size: .8rem; line-height: 1.05; gap: 1px; min-height: 0; } .group .act .ico { width: 1.4em; height: 1.4em; } .group .act.main { font-size: 1rem; }
+}
+@media (max-width: 640px) and (orientation: portrait), (max-height: 325px) and (orientation: landscape) {
+  /* Con un solo equipo sobra ancho y falta alto (móvil en vertical, o en horizontal con la barra del navegador): el panal pasa a filas de 5, 4, 5 y 2. */
+  .live:is(.only0, .only1) .caps:not(.slim) .capb { --w: min(20cqw, 26.6cqh); }
+  .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(1) { --x: -2.5; --y: 0; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(2) { --x: -1.5; --y: 0; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(3) { --x: -0.5; --y: 0; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(4) { --x: 0.5; --y: 0; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(5) { --x: 1.5; --y: 0; }
+  .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(6) { --x: -2; --y: 1; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(7) { --x: -1; --y: 1; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(8) { --x: 0; --y: 1; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(9) { --x: 1; --y: 1; }
+  .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(10) { --x: -2.5; --y: 2; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(11) { --x: -1.5; --y: 2; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(12) { --x: -0.5; --y: 2; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(13) { --x: 0.5; --y: 2; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(14) { --x: 1.5; --y: 2; }
+  .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(15) { --x: -1; --y: 3; } .live:is(.only0, .only1) .caps:not(.slim) .capb:nth-child(16) { --x: 0; --y: 3; }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .core:has(.yellow) { margin-right: -12px; } .core:has(.yellow) .time { font-size: 1.35rem; gap: 5px; padding: 0 4px 6px 0; } .core:has(.yellow) .time small { font-size: .85rem; }
+  .core .yellow { min-width: 0; padding: 0 16px 0 10px; white-space: nowrap; flex: none; } .core .yellow .ico, .core:has(.yellow) .parts { display: none; }
+}
+@media (max-width: 640px) and (max-height: 720px) and (orientation: portrait) { .live, .live.only0, .live.only1 { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); } }
+/* Móvil en horizontal sin instalar: la barra del navegador deja unos 260 px. El nombre del equipo ya está arriba y la chincheta baja a la esquina libre del panal. */
+@media (max-height: 325px) and (orientation: landscape) {
+  .live.only0 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 72px; } .live.only1 { grid-template-columns: 72px minmax(0, 1.6fr) minmax(0, 1fr); }
+  .hud { padding: 2px 8px 4px; } .hud .sq { min-height: 40px; } .core { height: 46px; }
+  .live .caps { position: relative; } .live .caps h2 { position: absolute; right: 0; bottom: 0; z-index: 1; padding: 0; } .live .caps h2 span, .live .caps.slim h2 { display: none; } .live .caps h2 .sq { width: 38px; }
+  .live .group .act { padding: 0 3px; } .live:not(.only0):not(.only1) .group .act:not(.main) { font-size: .76rem; } .live:not(.only0):not(.only1) .ev-x small { display: none; }
+  .centre:has(.group) .msg p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live .msg { min-height: 34px; } .live .msg button { min-height: 34px; }
 }
