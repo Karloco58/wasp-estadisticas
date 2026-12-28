@@ -365,9 +365,13 @@ function parseJson(text) {
 /** Equipos guardados que vienen en una copia de seguridad, sin revisar. */
 export const rawTeams = (text) => { const d = parseJson(text); return Array.isArray(d?.teams) && d.format === `${FORMAT}-copia` ? d.teams : []; };
 
+/** Entrenamientos de un fichero: uno suelto o los de una copia, sin revisar. */
+export const rawTrainings = (text) => { const d = parseJson(text); return d?.format === 'wasp-entrenamiento' ? [d] : Array.isArray(d?.trainings) && d.format === `${FORMAT}-copia` ? d.trainings : []; };
+
 /** Lee un fichero compartido (un partido) o una copia de seguridad (varios). */
 export function parseFile(text) {
   const data = parseJson(text);
+  if (data?.format === 'wasp-entrenamiento') return [];
   const list = data?.format === `${FORMAT}-copia` && Array.isArray(data.matches) ? data.matches : [data];
   return list.map(normalizeMatch);
 }
@@ -376,10 +380,10 @@ export function serializeMatch(m, now = Date.now()) {
   stopClock(copy, now);
   return JSON.stringify(copy);
 }
-export const serializeBackup = (list, teams = []) =>
-  JSON.stringify({ format: `${FORMAT}-copia`, version: VERSION, teams, matches: list.map((m) => JSON.parse(serializeMatch(m))) });
+export const serializeBackup = (list, teams = [], trainings = []) =>
+  JSON.stringify({ format: `${FORMAT}-copia`, version: VERSION, teams, trainings, matches: list.map((m) => JSON.parse(serializeMatch(m))) });
 
-const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'equipo';
+export const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'equipo';
 export const isoDay = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

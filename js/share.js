@@ -1,6 +1,7 @@
-import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, rawTeams, uid, teamName } from './model.js';
-import { listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
+import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, rawTeams, rawTrainings, slug, uid, teamName } from './model.js';
+import { listMatches, listTeams, listTrainings, loadMatch, loadTeam, loadTraining, saveMatch, saveTeam, saveTraining } from './store.js';
 import { normalizeTeam } from './squad.js';
+import { KINDS, normalizeTraining } from './training.js';
 import { isPristineDemo, unusedDemoTeams } from './demo.js';
 import { confirmSheet, icon, sheet, toast } from './ui.js';
 
@@ -40,23 +41,28 @@ function send(name, text, title) {
 }
 
 export const shareMatch = (m) => send(fileName(m), serializeMatch(m), `${teamName(m, 0)} - ${teamName(m, 1)}`);
+export const shareTraining = (t) => send(`wasp-entreno-${isoDay(t.createdAt)}-${slug(t.teamName || KINDS[t.kind])}.txt`, JSON.stringify(t), `Entrenamiento: ${KINDS[t.kind].toLowerCase()}`);
 export function shareBackup() {
   // El ejemplo sin cambios ya viene con la app: no hace falta copiarlo.
   const matches = listMatches().filter((m) => !isPristineDemo(m));
   const all = listTeams();
   const skip = unusedDemoTeams(all, matches);
-  send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(matches, all.filter((t) => !skip.includes(t))), 'Copia de WASP Estadísticas');
+  send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(matches, all.filter((t) => !skip.includes(t) || listTrainings().some((x) => x.team === t.id)), listTrainings()), 'Copia de WASP Estadísticas');
 }
 
 /** Importa el fichero elegido. `done(partido)` recibe el último guardado. */
 export async function importFile(file, done) {
   let list;
   let teams;
+  let trainings;
   try {
     if (file.size > 20e6) throw new Error('El fichero es demasiado grande para ser un partido.');
     const text = await file.text();
     list = parseFile(text);
     teams = rawTeams(text).map(normalizeTeam).filter(Boolean);
+    const found = rawTrainings(text);
+    trainings = found.map(normalizeTraining).filter(Boolean);
+    if (found.length && !trainings.length && !list.length) throw new Error('No se puede leer este entrenamiento. Actualiza la app y vuelve a probar.');
   } catch (err) {
     toast(err.message);
     return;
@@ -66,11 +72,16 @@ export async function importFile(file, done) {
     if (saved.length !== items.length) return;
     // De un equipo que ya está aquí se queda la versión más reciente.
     for (const t of teams) if ((loadTeam(t.id)?.updatedAt ?? -1) < t.updatedAt) saveTeam(t, false);
-    toast(saved.length === 1 ? 'Partido importado' : saved.length ? `${saved.length} partidos importados` : 'Equipos importados');
-    done(saved.length === 1 ? saved[0] : null);
+    const fresh = trainings.filter((t) => (loadTraining(t.id)?.updatedAt ?? -1) < t.updatedAt);
+    fresh.forEach((t) => saveTraining(t, false));
+    const only = !items.length && !teams.length;
+    const whole = trainings.length > 0 && !only;
+    toast(whole ? 'Copia importada' : saved.length === 1 ? 'Partido importado' : saved.length ? `${saved.length} partidos importados`
+      : !only ? 'Copia importada' : !fresh.length ? 'Ese entrenamiento ya lo tenías al día' : 'Entrenamiento importado');
+    done(saved.length === 1 && !whole ? saved[0] : null, only ? trainings[0] : null);
   };
   const repeated = list.filter((m) => { const mine = loadMatch(m.id); return mine && !isPristineDemo(mine); });
-  if (!list.length && !teams.length) toast('La copia no tiene ningún partido.');
+  if (!list.length && !teams.length && !trainings.length) toast('La copia está vacía.');
   else if (!repeated.length) put(list);
   else {
     confirmSheet({

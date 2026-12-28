@@ -2,6 +2,7 @@
 import { ACTIONS, MAX_CAPS, keeperOf, pct, score, shotZones, spotZones, teamName } from './model.js';
 import { addPerson, careers, norm, person, shotsOf, sidesOf, sortedPeople, sum } from './squad.js';
 import { deleteTeam, listMatches, saveTeam } from './store.js';
+import { trainingCard } from './coach.js';
 import { pairSheet, renamePerson } from './pair.js';
 import { cap, eventText } from './parts.js';
 import { goalView, halfPool, mark } from './pool.js';
@@ -193,11 +194,12 @@ export function playerView(team, id, { render, go }) {
         <div class="legend">${zones ? 'Porcentaje de goles en cada zona.' : key('goal', 'Gol') + key('save', 'Parado')}</div>${note(aimed)}</section></div>` : ''}
       <section class="card"><h2>Partido a partido</h2>${statsTable([...rows].reverse().map((r) => ({ head: `<button type="button" class="link" data-act="match" data-id="${r.m.id}">${day(r.m.createdAt, false)} · ${esc(rival(r))}</button>`, lead: [cap(r.i, r.player.cap), result(r)], s: r.s })).concat({ head: 'Total', lead: ['', ''], s }), ['Gorro', 'Resultado'])}
         <p class="hint">Cuentan los partidos en los que tiene alguna acción apuntada.</p></section>`
-      : '<section class="card"><p class="hint">No hay acciones apuntadas de este jugador en los partidos elegidos.</p></section>'}</main></div>`;
+      : '<section class="card"><p class="hint">No hay acciones apuntadas de este jugador en los partidos elegidos.</p></section>'}${trainingCard(team, id)}</main></div>`;
   }
 
   const acts = {
     back: () => go(`e/${team.id}`),
+    training: (el) => go(`t/todo/${el.dataset.v}`),
     match: (el) => go(`p/${el.dataset.id}/datos`),
     filter: () => filterSheet(team, sides, render),
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },

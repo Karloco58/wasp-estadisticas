@@ -1,4 +1,5 @@
 // Pantalla de toma de datos: gorro → acción → (si quieres) sitio y quién la provoca.
+import { stayAwake } from './awake.js';
 import {
   ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod,
   keeperAt, remaining, score, sortedEvents, startClock, stopClock, teamName,
@@ -246,16 +247,11 @@ export function liveView(m, { render, go }) {
       toast(`Fin de la ${m.period}ª parte`);
     }
   };
-  const keepAwake = async () => {
-    if (document.visibilityState !== 'visible' || !navigator.wakeLock) return;
-    try { wake = await navigator.wakeLock.request('screen'); } catch { /* sin permiso o batería baja: se sigue igual */ }
-  };
-
   return {
     title: 'Tomar datos',
     html,
     act: (name, el, e) => acts[name]?.(el, e),
-    mount: () => { timer = setInterval(tick, 200); keepAwake(); document.addEventListener('visibilitychange', keepAwake); },
-    unmount: () => { clearInterval(timer); document.removeEventListener('visibilitychange', keepAwake); wake?.release(); },
+    mount: () => { timer = setInterval(tick, 200); wake = stayAwake(); },
+    unmount: () => { clearInterval(timer); wake?.(); },
   };
 }

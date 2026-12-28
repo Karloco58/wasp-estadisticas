@@ -1,12 +1,12 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam } from './squad.js';
-import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
+import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, loadMatch, loadTeam, putDemo, saveMatch, saveTeam } from './store.js';
 import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
+import { day, groupName, newTraining } from './coach.js';
+import { KINDS, groupOf, rateOf, tally } from './training.js';
 import { importFile, shareBackup, shareMatch } from './share.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
-
-const day = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 
 let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -25,6 +25,14 @@ export function homeView({ render, go, app }) {
     return `${list.length ? `<ul>${list.map((t) => `<li><button type="button" class="match team" data-act="team" data-id="${t.id}"><span>${esc(t.name)}</span><small>${DEMO_TEAMS.includes(t.id) ? '<em class="tag">Demo</em>' : ''}${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}</small></button></li>`).join('')}</ul>`
       : '<p class="hint">Aún no hay equipos guardados. Guárdalos desde un partido, en «Nombres, gorros y porteros», o crea uno aquí.</p>'}
       <button type="button" class="ghost" data-act="newteam">${icon('plus')}Crear equipo</button>`;
+  }
+  function trainings(backup) {
+    const list = listTrainings();
+    return `<div class="row"><button type="button" class="primary" data-act="newtraining">${icon('target')}Nuevo entrenamiento</button>${list.some((t) => t.shots.length) ? `<button type="button" class="ghost" data-act="evolution" data-v="${groupOf(list[0])}-${list[0].kind}">${icon('chart-line-up')}Ver la evolución</button>` : ''}</div>
+      ${list.length ? `<ul>${list.map((t) => {
+        const r = tally(t.shots);
+        return `<li><button type="button" class="match team" data-act="training" data-id="${t.id}"><span>${KINDS[t.kind]} <small>${esc(groupName(t))}</small></span><small>${r.total ? `${r.total} ${r.total === 1 ? 'tiro' : 'tiros'}${r.target ? ` · ${rateOf(r)}% parados` : ''}` : 'Sin tiros'}<br>${day(t.createdAt)}</small></button></li>`;
+      }).join('')}</ul>${backup}` : '<p class="hint">Para rondas de penaltis o de tiros: eliges a los porteros, tocas dónde va cada tiro y si es gol o parada. Aquí verás cómo evoluciona cada uno. No se mezcla con los partidos.</p>'}`;
   }
   function newTeam() {
     const s = sheet({
@@ -48,6 +56,8 @@ export function homeView({ render, go, app }) {
     const own = list.some((m) => !isPristineDemo(m));
     const live = list.find((m) => !m.finished);
     const restore = `<button type="button" class="ghost" data-act="demo">${icon('arrow-counter-clockwise')}Recuperar el partido demo</button>`;
+    const copy = `<button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todo</button>
+          <p class="hint">Partidos, equipos y entrenamientos solo están en este dispositivo. Guarda una copia de vez en cuando.</p>`;
     const night = getTheme() !== 'light';
     return `<div class="home"><header class="top"><span class="mark"><img src="img/avispa.png" alt=""></span><b>WASP</b><small>Waterpolo Amateur Spain</small>
         <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
@@ -58,8 +68,8 @@ export function homeView({ render, go, app }) {
           <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div>
         <div class="crest"><img src="img/wasp-completo.png" alt="WASP, Waterpolo Amateur Spain" width="640" height="720"></div></section>
       ${app.updateReady ? `<div class="update"><span>Hay una versión nueva de la app.</span><button type="button" class="primary" data-act="update">Actualizar</button></div>` : ''}
-      <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
-        ${tab === 'equipos' ? teams() : list.length ? `<ul>${list.map((m) => {
+      <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos'], ['entreno', 'Entrenamiento']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
+        ${tab === 'equipos' ? teams() : tab === 'entreno' ? trainings(`<div class="backup">${copy}</div>`) : list.length ? `<ul>${list.map((m) => {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
             <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
@@ -67,8 +77,7 @@ export function homeView({ render, go, app }) {
             <button type="button" class="ghost sq" data-act="options" data-id="${m.id}" aria-label="Opciones de ${esc(teamName(m, 0))} - ${esc(teamName(m, 1))}">${icon('dots-three')}</button></li>`;
         }).join('')}</ul>
         ${own ? '' : '<p class="hint">Este partido es un ejemplo inventado. Ábrelo para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
-        <div class="backup">${own ? `<button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todos los partidos</button>
-          <p class="hint">Los partidos solo están en este dispositivo. Guarda una copia de vez en cuando.</p>` : ''}${demo ? '' : restore}</div>`
+        <div class="backup">${own ? copy : ''}${demo ? '' : restore}</div>`
         : `<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p><div class="backup">${restore}</div>`}</main></div>`;
   }
 
@@ -146,6 +155,9 @@ export function homeView({ render, go, app }) {
     update: () => app.applyUpdate(),
     new: newMatch,
     newteam: newTeam,
+    newtraining: () => newTraining(go),
+    training: (el) => go(`t/${el.dataset.id}/datos`),
+    evolution: (el) => go(`t/todo/${el.dataset.v}`),
     tab: (el) => { tab = el.dataset.v; render(); },
     team: (el) => go(`e/${el.dataset.id}`),
     import: () => document.getElementById('file').click(),
@@ -159,7 +171,7 @@ export function homeView({ render, go, app }) {
     act: (name, el) => acts[name]?.(el),
     change: (el) => {
       if (el.id !== 'file' || !el.files[0]) return;
-      importFile(el.files[0], (m) => (m ? go(`p/${m.id}/datos`) : render()));
+      importFile(el.files[0], (m, t) => (m ? go(`p/${m.id}/datos`) : t ? go(`t/${t.id}/datos`) : render()));
       el.value = '';
     },
   };

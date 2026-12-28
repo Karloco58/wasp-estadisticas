@@ -2,6 +2,7 @@
 // Se escribe en cada toque, así que cerrar la app a medias no pierde nada.
 import { normalizeMatch } from './model.js';
 import { normalizeTeam, sidesOf } from './squad.js';
+import { normalizeTraining } from './training.js';
 import { DEMO_ID, DEMO_TEAMS, demoMatch, demoTeams, isPristineDemo, linkDemo, unusedDemoTeams } from './demo.js';
 
 const PREFIX = 'wasp:partido:';
@@ -94,3 +95,16 @@ export const loadTeam = (id) => (id ? readTeam(TEAM + id) : null);
 export const listTeams = () => Object.keys(localStorage).filter((k) => k.startsWith(TEAM)).map(readTeam).filter(Boolean)
   .sort((a, b) => DEMO_TEAMS.includes(a.id) - DEMO_TEAMS.includes(b.id) || a.name.localeCompare(b.name, 'es'));
 export const deleteTeam = (id) => localStorage.removeItem(TEAM + id);
+
+/* Entrenamientos */
+const TRAINING = 'wasp:entreno:';
+export function loadTraining(id) {
+  try { return normalizeTraining(JSON.parse(localStorage.getItem(TRAINING + id))); } catch (err) { console.error(err); return null; }
+}
+export function saveTraining(t, touch = true) {
+  if (touch) t.updatedAt = Date.now();
+  return write(TRAINING + t.id, t);
+}
+export const listTrainings = () => Object.keys(localStorage).filter((k) => k.startsWith(TRAINING)).map((k) => loadTraining(k.slice(TRAINING.length))).filter(Boolean)
+  .sort((a, b) => b.createdAt - a.createdAt);
+export const deleteTraining = (id) => localStorage.removeItem(TRAINING + id);

@@ -201,3 +201,43 @@ body:has(.live) #toast { font-size: .88rem; max-width: min(36vw, 480px); }
   /* El marcador baja a su propia fila para que los nombres se lean enteros. */
   .page .bar:has(.score) { flex-wrap: wrap; } .page .bar .score { order: 3; flex: 1 0 100%; } .page .bar:has(.score) .tools { margin-left: auto; }
 }
+
+/* Entrenamiento de porteros: la portería manda y todo se toca con el pulgar */
+.train { height: 100vh; height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: calc(6px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); overflow: hidden; }
+.train-top { display: flex; align-items: center; gap: 10px; } .train-top h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .train h1 small, .bar h1 small { font: 500 .92rem Barlow, sans-serif; color: var(--mute); }
+.train-top .tools { display: flex; gap: 5px; }
+.turns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: 6px; overflow-x: auto; }
+.turns button { flex-direction: column; gap: 0; min-height: 54px; padding: 4px 8px; clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%); line-height: 1.2; min-width: 0; }
+.turns b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; } .turns span { font-size: .84rem; font-weight: 500; white-space: nowrap; }
+.turns button[aria-pressed=true] { background: var(--aqua); color: var(--on-aqua); }
+.aim { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; } .aim .goalv { width: 100%; min-height: 0; flex: 0 1 auto; max-height: 100%; cursor: pointer; touch-action: manipulation; }
+.say { font-size: 1.05rem; } .say span { color: var(--aqua); } .last { color: var(--mute); font-size: .92rem; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 84px 54px; gap: 6px; } .results .act { flex-direction: row; gap: 10px; font-size: 1.05rem; }
+.results .save, .results .goal { font: 700 1.3rem var(--num); } .results .save { background: color-mix(in srgb, var(--aqua) 24%, var(--panel)); } .results .goal { background: color-mix(in srgb, var(--gold) 26%, var(--panel)); }
+.results.ready .save { background: var(--aqua); color: var(--on-aqua); } .results.ready .goal { background: var(--gold); color: #1c1500; }
+.who-shot { grid-row: 3 / 5; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .shooters { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; align-content: start; } .shooters button { min-height: 52px; justify-content: flex-start; overflow: hidden; } .shooters b { color: var(--aqua); }
+.pick { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 2px 10px; } .pick legend { font-size: .95rem; padding: 0 0 4px; } .form .pick label.check { margin: 0; min-height: 40px; } .pick.names { gap: 6px 10px; }
+.matches > .row { margin-bottom: 4px; } .match.team span small { display: inline; } .match.team > small { text-align: right; }
+.lines { display: block; max-width: none; } .lines .gl { stroke: var(--edge); stroke-opacity: .6; } .lines .ax { fill: var(--mute); font: 500 13px Barlow, sans-serif; } .lines .end { text-anchor: end; } .lines .mid { text-anchor: middle; } .lines .nm { fill: var(--ink); font: 600 14px Barlow, sans-serif; }
+.lines polyline { fill: none; stroke: var(--s); stroke-width: 2; stroke-linejoin: round; } .lines g circle { fill: var(--s); stroke: var(--panel); stroke-width: 2; } .lines .touch { fill: transparent; cursor: pointer; } .lines .cross { stroke: var(--mute); }
+/* Colores comprobados para daltonismo y contraste sobre cada fondo */
+.lines .s0 { --s: #199e8a; } .lines .s1 { --s: #d95926; } .lines .s2 { --s: #6f7dff; } .lines .s3 { --s: #c98500; } .lines .s4 { --s: #d55181; }
+:root[data-theme=light] .lines .s0 { --s: #008f78; } :root[data-theme=light] .lines .s1 { --s: #c43d1c; } :root[data-theme=light] .lines .s2 { --s: #2f50ea; } :root[data-theme=light] .lines .s3 { --s: #a86c00; } :root[data-theme=light] .lines .s4 { --s: #b0359b; }
+.stats .seg { flex-wrap: wrap; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .train { grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) 216px; column-gap: 10px; }
+  .train-top { display: contents; } .train-top > .sq { grid-area: 1 / 1; } .train-top h1 { display: none; } .train-top .tools { grid-area: 1 / 3; justify-content: space-between; } .train-top .tools .sq { flex: 1; }
+  .turns { grid-area: 1 / 2; } .turns button { min-height: 44px; padding: 2px 8px; }
+  .aim { grid-area: 2 / 1 / 3 / 3; gap: 2px; } .results { grid-area: 2 / 3; grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); } .results .save, .results .goal { flex-direction: column; } .who-shot { grid-area: 2 / 1 / 3 / 4; }
+}
+@media (min-width: 800px) and (min-height: 561px) { .train { max-width: 980px; margin: auto; } }
+@media (max-width: 640px) { .bar .lbl { display: none; } }
+.legend.lines { display: flex; flex-wrap: wrap; gap: 4px 14px; } .legend.lines span { display: flex; align-items: center; gap: 6px; } .legend.lines i { width: 16px; height: 4px; background: var(--s); }
+/* Con muchas sesiones se empieza viendo las últimas */
+.latest { direction: rtl; } .latest svg { direction: ltr; }
+.stats .map .goalv { max-width: 700px; }
+.by-day td small { display: block; }
+/* El aviso no debe tapar un toque mientras se apunta */
+body:has(.train) #toast { pointer-events: none; } body:has(.train) #toast button { pointer-events: auto; }
+@media (min-height: 561px) { body:has(.train) #toast { bottom: 168px; } }
+@media (max-width: 640px) { .tb.compare th, .tb.compare td { padding-left: 3px; padding-right: 3px; } .tb.compare thead th { font-size: .8rem; } .tb.compare td small { display: block; } }
