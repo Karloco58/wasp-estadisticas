@@ -122,7 +122,7 @@ export function statsView(m, { render, go }) {
 
   const acts = {
     home: () => go(''),
-    live: () => { if (m.finished) { m.finished = false; saveMatch(m); } go(`p/${m.id}`); },
+    live: () => go(`p/${m.id}`),
     share: () => shareMatch(m),
     players: () => go(`p/${m.id}/equipos`),
     settings: () => editSettings(m, () => { names[0] = teamName(m, 0); names[1] = teamName(m, 1); commit(); }),

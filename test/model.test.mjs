@@ -23,6 +23,9 @@ test('el reloj cuenta atrás, se para, se corrige y no baja de cero', () => {
 test('lee tiempos escritos a mano', () => {
   assert.equal(M.parseTime('5:42'), 342);
   assert.equal(M.parseTime('8'), 480);
+  assert.equal(M.parseTime('735'), 455);
+  assert.equal(M.parseTime('0735'), 455);
+  assert.equal(M.parseTime('575'), null);
   assert.equal(M.parseTime('5:75'), null);
   assert.equal(M.parseTime('hola'), null);
 });

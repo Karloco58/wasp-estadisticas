@@ -2,7 +2,7 @@
 import { SPOT_NAMES, isoDay, spotZone, spotZones } from './model.js';
 import { addKeeperTo, createTeam, fixedKeepers, person, sortedPeople } from './squad.js';
 import { KINDS, RESULTS, addKeeper, addShot, bestAndWorst, buckets, createTraining, groupOf, keeperKey, keepersIn, progress, rateOf, setDay, shotsBy, tally } from './training.js';
-import { deleteTraining, listMatches, listTeams, listTrainings, loadTeam, saveTeam, saveTraining } from './store.js';
+import { askPersistence, deleteTraining, listMatches, listTeams, listTrainings, loadTeam, saveTeam, saveTraining } from './store.js';
 import { MANY_SHOTS, goalPanel, goalView, spotFromEvent, zonePick } from './pool.js';
 import { shareTraining } from './share.js';
 import { stayAwake } from './awake.js';
@@ -103,6 +103,7 @@ export function newTraining(go) {
     const t = createTraining({ kind, team: team?.id || null, teamName: team?.name || '', keepers, shooters: f.has('shooters') });
     if (!setDay(t, f.get('day'))) { toast('Elige un día que no sea futuro.'); return; }
     if (!saveTraining(t)) return;
+    askPersistence();
     s.close();
     go(`t/${t.id}`);
   });
@@ -110,9 +111,13 @@ export function newTraining(go) {
 
 /* ---------- Apuntar ---------- */
 
+// Portero elegido en cada entrenamiento: se recuerda al ir a las estadísticas y volver.
+const turn = new Map();
+
 export function trainingView(t, { render, go }) {
   const team = loadTeam(t.team);
-  let current = t.keepers[0]?.id;
+  // Al reabrir la app se sigue con el del último tiro.
+  let current = [turn.get(t.id), t.shots.at(-1)?.keeper].find((id) => t.keepers.some((k) => k.id === id)) || t.keepers[0]?.id;
   let spot = null;
   let asking = null; // tiro ya apuntado del que falta decir quién tira
   let release = () => {};
@@ -145,7 +150,7 @@ export function trainingView(t, { render, go }) {
   const acts = {
     home: () => go(''),
     stats: () => go(`t/${t.id}/datos`),
-    keeper: (el) => { current = el.dataset.id; render(); },
+    keeper: (el) => { current = el.dataset.id; turn.set(t.id, current); render(); },
     spot: (el, e) => { spot = spotFromEvent(el, e); render(); },
     shot: (el) => {
       const s = addShot(t, { type: el.dataset.type, keeper: keeper().id, spot });

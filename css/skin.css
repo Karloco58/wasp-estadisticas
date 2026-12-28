@@ -261,3 +261,18 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 }
 .goalv.some .mk { opacity: .8; } .goalv.many .mk { opacity: .6; }
 .map .filters { margin-bottom: 8px; }
+
+/* Gol directo: siete acciones de ataque en tres columnas y las de defensa en dos */
+.groups { grid-template-columns: 3fr 2fr; } .group.attack .acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.group.attack .act:is(:first-child, :last-child) { grid-column: span 2; }
+.act { min-width: 0; }
+.acts.pause { grid-template-columns: 1fr 1fr; } .acts.pause .act { font-size: 1.1rem; gap: 8px; overflow: hidden; } .acts.pause .act span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg button { white-space: nowrap; }
+
+/* Avisos del inicio y compartir */
+.notice { background: color-mix(in srgb, var(--gold) 16%, var(--panel)); clip-path: var(--cut); padding: 14px 18px; margin-bottom: 14px; } .notice.bad { background: color-mix(in srgb, var(--red) 20%, var(--panel)); } .notice .row { margin-top: 10px; }
+.share { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 18px; align-items: start; } .share img { width: 100%; height: auto; } .share h3:first-child { margin-top: 0; } .share .menu { margin-top: 8px; }
+@media (max-width: 640px) and (orientation: portrait) { .share { grid-template-columns: 1fr; } .share img { width: 55%; margin: auto; } }
+.versions { display: grid; gap: 6px; margin-bottom: 10px; } .versions li { background: var(--panel-2); padding: 8px 12px; } .versions .new { box-shadow: inset 4px 0 var(--aqua); } .versions b { margin-right: 6px; }
+.versions ~ .menu { margin: 10px 0; }
+@media (max-height: 325px) and (orientation: landscape) { .live .group .act.act { --cut: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); clip-path: var(--cut); padding: 0 1px; } }

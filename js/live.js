@@ -17,11 +17,12 @@ export function liveView(m, { render, go }) {
   // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player' o 'rel').
   let pending = null;
   let step = null; // 'shot', 'pen' o 'more': segunda pantalla de acciones
+  let pause = null; // { period, t }: se está eligiendo qué equipo pide tiempo muerto
   let timer;
   let wake = null;
 
   const commit = () => { saveMatch(m); render(); };
-  const reset = () => { sel = null; pending = null; step = null; };
+  const reset = () => { sel = null; pending = null; step = null; pause = null; };
   const tracked = (team) => m.only === null || m.only === team;
 
   /* ----- Dibujo ----- */
@@ -87,8 +88,14 @@ export function liveView(m, { render, go }) {
         <div class="tools">${step ? `<button type="button" class="ghost" data-act="step" data-step="">${icon('arrow-left')}Volver</button>` : '<button type="button" class="ghost" data-act="step" data-step="more">Más</button>'}
         <button type="button" class="ghost sq" data-act="cancel" aria-label="Quitar selección">${icon('x')}</button></div></div>${body}</section>`;
     }
+    if (pause) {
+      return `<section class="centre"><div class="msg"><p><b>Tiempo muerto</b> <span>${pause.period}ª ${fmtTime(pause.t)}. ¿Quién lo pide?</span></p>
+        <button type="button" class="ghost sq" data-act="cancel" aria-label="Cancelar">${icon('x')}</button></div>
+        <div class="acts pause">${[0, 1].map((i) => `<button type="button" class="act" data-act="timeout" data-team="${i}">${cap(i, '')}<span>${esc(teamName(m, i))}</span></button>`).join('')}</div></section>`;
+    }
     const list = sortedEvents(m).reverse();
-    return `<section class="centre"><div class="msg"><p><b>Toca un gorro</b> <span>y después la acción</span></p></div>
+    return `<section class="centre"><div class="msg"><p><b>Toca un gorro</b> <span>y la acción</span></p>
+      <button type="button" class="ghost" data-act="pause">${icon('clock')}T. muerto</button></div>
       ${list.length ? `<ol class="log" data-scroll="log">${list.map((ev) => eventRow(m, ev)).join('')}</ol>`
         : `<div class="empty"><img src="img/avispa.png" alt="" width="120"><p>Aquí irán saliendo las acciones. Toca cualquiera para corregirla.</p></div>`}</section>`;
   }
@@ -156,7 +163,7 @@ export function liveView(m, { render, go }) {
         <button type="button" data-act="players">${icon('users')}Nombres, gorros y porteros</button>
         <button type="button" data-act="swap">${icon('arrows-left-right')}Cambiar de lado en el campo</button>
         <button type="button" data-act="settings">${icon('gear-six')}Ajustes del partido</button>
-        ${m.finished ? '' : `<button type="button" data-act="finish">${icon('flag-checkered')}Terminar el partido</button>`}</div>`,
+        ${m.finished ? `<button type="button" data-act="reopen">${icon('play')}Volver a ponerlo en juego</button>` : `<button type="button" data-act="finish">${icon('flag-checkered')}Terminar el partido</button>`}</div>`,
       act: (name) => {
         s.close();
         if (name === 'stats') go(`p/${m.id}/datos`);
@@ -164,6 +171,7 @@ export function liveView(m, { render, go }) {
         if (name === 'swap') { m.swapped = !m.swapped; commit(); toast(`${teamName(m, m.swapped ? 1 : 0)} defiende ahora la portería de la izquierda`); }
         if (name === 'settings') editSettings(m, () => { reset(); commit(); });
         if (name === 'finish') acts.finish();
+        if (name === 'reopen') { m.finished = false; commit(); toast('El partido vuelve a estar en juego'); }
       },
     });
   };
@@ -201,10 +209,19 @@ export function liveView(m, { render, go }) {
       }
       pending = null;
       step = null;
+      pause = null;
       sel = sel && sel.team === team && sel.player === player ? null : { team, player, period: m.period, t: Math.ceil(remaining(m)) };
       render();
     },
     cancel: () => { reset(); render(); },
+    pause: () => { reset(); pause = { period: m.period, t: Math.ceil(remaining(m)) }; render(); },
+    timeout: (el) => {
+      const team = Number(el.dataset.team);
+      addEvent(m, { type: 'timeout', team, ...pause });
+      navigator.vibrate?.(15);
+      reset();
+      commit();
+    },
     step: (el) => { step = el.dataset.step || null; render(); },
     action: (el) => {
       const mirror = Boolean(el.dataset.mirror);
