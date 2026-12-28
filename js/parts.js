@@ -1,0 +1,37 @@
+// Piezas de pantalla que se repiten.
+import { ACTIONS, findPlayer, fmtTime, keeperAt, keeperOf, teamName } from './model.js';
+import { esc, icon } from './ui.js';
+
+/** Gorro: blanco el equipo A, azul el B y rojo el portero, como en el agua. */
+export const cap = (team, text, keeper = false, extra = '') => `<span class="cap ${keeper ? 'gk' : team ? 'b' : 'a'} ${extra}">${esc(text)}</span>`;
+
+export function capOf(m, team, id, ev = null) {
+  const p = id && findPlayer(m, team, id);
+  if (!p) return cap(team, '?');
+  return cap(team, p.cap, ev && keeperAt(m, team, ev.period, ev.t) === id);
+}
+export function playerLabel(m, team, id) {
+  const p = id && findPlayer(m, team, id);
+  if (!p) return 'Sin número';
+  return p.name ? `${p.cap} ${p.name}` : `Nº ${p.cap}`;
+}
+export function eventText(m, ev) {
+  const a = ACTIONS[ev.type];
+  const who = a.team ? teamName(m, ev.team) : `${teamName(m, ev.team)}, ${playerLabel(m, ev.team, ev.player)}`;
+  let text = `${ev.period}ª ${fmtTime(ev.t)} · ${a.label} · ${who}`;
+  if (a.rel && ev.rel) text += `. La provoca ${playerLabel(m, 1 - ev.team, ev.rel)}`;
+  if (a.shot === 'save') text += `. Portero: ${playerLabel(m, 1 - ev.team, keeperOf(m, ev))}`;
+  return text;
+}
+
+export function eventRow(m, ev) {
+  const a = ACTIONS[ev.type];
+  let extra = '';
+  if (a.rel && ev.rel) extra = `<small>provoca</small>${capOf(m, 1 - ev.team, ev.rel, ev)}`;
+  else if (a.shot === 'save') extra = `<small>para</small>${capOf(m, 1 - ev.team, keeperOf(m, ev), ev)}`;
+  return `<li><button type="button" class="ev ${a.tone}" data-act="edit" data-id="${ev.id}" aria-label="Editar: ${esc(eventText(m, ev))}">
+    <span class="ev-t">${ev.period}ª ${fmtTime(ev.t)}</span>
+    ${a.team ? cap(ev.team, '') : capOf(m, ev.team, ev.player, ev)}
+    <span class="ev-l">${icon(a.icon)}<span>${esc(a.short || a.label)}${ev.note ? ` <em>${esc(ev.note)}</em>` : ''}</span></span>
+    <span class="ev-x">${extra}${ev.pos ? icon('map-pin') : ''}</span></button></li>`;
+}

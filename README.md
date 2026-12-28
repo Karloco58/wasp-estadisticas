@@ -1,0 +1,25 @@
+# WASP Estadísticas
+
+App web para tomar estadísticas de waterpolo amateur desde la grada. Se instala desde el navegador, funciona sin internet y guarda los partidos en el propio dispositivo.
+
+## Cómo está hecha
+
+HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede servir la raíz del repositorio tal cual.
+
+- `js/model.js`: reglas, reloj, estadísticas y formato de los ficheros. No toca la pantalla.
+- `js/live.js`: toma de datos. `js/stats.js`: estadísticas. `js/roster.js`: nombres, gorros y porteros.
+- `sw.js`: copia sin conexión.
+
+Cada jugador tiene su propio identificador y el gorro es un dato del partido, para poder seguir a un jugador aunque cambie de número.
+
+## Trabajar en ella
+
+```
+npm start       # http://localhost:8080
+npm test
+npm run build   # obligatorio antes de publicar: actualiza la versión de sw.js
+```
+
+Los partidos se comparten como `.txt` con JSON dentro, porque los navegadores no permiten compartir ficheros `.json`.
+
+Tipografía Source Code Pro (OFL) e iconos Phosphor (MIT); licencias en `fonts/` e `img/`. El logo de WASP pertenece a WASP.

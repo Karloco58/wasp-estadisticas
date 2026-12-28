@@ -1,0 +1,27 @@
+// Guarda la app entera en el dispositivo para que funcione sin internet.
+// Las dos líneas siguientes las genera tools/build-sw.mjs.
+const VERSION = '70d3c123dc3f';
+const FILES = ["./","index.html","manifest.webmanifest","css/app.css","js/app.js","js/edit.js","js/home.js","js/icons.js","js/live.js","js/model.js","js/parts.js","js/pool.js","js/roster.js","js/share.js","js/stats.js","js/store.js","js/ui.js","fonts/source-code-pro-latin-400-italic.woff2","fonts/source-code-pro-latin-400-normal.woff2","fonts/source-code-pro-latin-600-normal.woff2","fonts/source-code-pro-latin-700-normal.woff2","img/apple-touch-icon.png","img/avispa.png","img/favicon-32.png","img/icono-192.png","img/icono-512.png","img/icono-maskable-512.png","img/wasp-completo.png"];
+const CACHE = `wasp-${VERSION}`;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('wasp-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+// La versión nueva espera a que la persona toque «Actualizar»: nunca cambia a mitad de partido.
+self.addEventListener('message', (e) => { if (e.data === 'actualizar') self.skipWaiting(); });
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(async (c) => {
+    const hit = await c.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    try { return await fetch(e.request); } catch (err) {
+      if (e.request.mode === 'navigate') return c.match('./');
+      throw err;
+    }
+  }));
+});

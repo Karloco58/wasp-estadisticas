@@ -1,0 +1,326 @@
+// Reglas y cálculos del partido. Sin pantalla: se puede probar con `node --test`.
+
+export const FORMAT = 'wasp-estadisticas';
+export const VERSION = 1;
+export const MAX_CAPS = 15;
+export const POOL = { length: 25, width: 20 };
+
+// `code` es el número del acta arbitral. `rel` dice quién es el segundo protagonista
+// (siempre del equipo contrario). `pos` indica si tiene sentido marcar el sitio.
+export const ACTIONS = {
+  goal: { code: 1, label: 'Gol', icon: 'volleyball', shot: 'goal', pos: true, tone: 'goal' },
+  save: { label: 'Tiro parado', short: 'Parado', icon: 'hand-palm', shot: 'save', pos: true, tone: 'shot' },
+  out: { label: 'Tiro fuera', short: 'Fuera', icon: 'arrow-up-right', shot: 'out', pos: true, tone: 'shot' },
+  post: { label: 'Tiro al palo', short: 'Palo', icon: 'square-half', shot: 'post', pos: true, tone: 'shot' },
+  penGoal: { code: 6, label: 'Gol de penalti', short: 'Gol penalti', icon: 'volleyball', shot: 'goal', penalty: true, tone: 'goal' },
+  penSave: { code: 13, label: 'Penalti parado', short: 'Pen. parado', icon: 'hand-palm', shot: 'save', penalty: true, tone: 'shot' },
+  penMiss: { code: 13, label: 'Penalti fallado', short: 'Pen. fallado', icon: 'x', shot: 'out', penalty: true, tone: 'shot' },
+  excl: { code: 2, label: 'Exclusión 20 s', short: 'Exclusión', icon: 'timer', rel: true, pos: true, personal: true, tone: 'foul' },
+  penFoul: { code: 3, label: 'Falta de penalti', short: 'Hace penalti', icon: 'warning', rel: true, pos: true, personal: true, tone: 'foul' },
+  loss: { label: 'Pérdida', icon: 'arrow-down-right', pos: true, tone: 'play' },
+  steal: { label: 'Recuperación', short: 'Recupera', icon: 'hand-grabbing', pos: true, tone: 'play' },
+  defDisc: { code: 4, label: 'Exp. definitiva con sustitución disciplinaria', short: 'Def. disciplinaria', icon: 'user-minus', rel: true, pos: true, out: true, tone: 'foul' },
+  defNoSub: { code: 5, label: 'Exp. definitiva sin sustitución', short: 'Def. sin sustit.', icon: 'prohibit', rel: true, pos: true, out: true, tone: 'foul' },
+  defSub: { code: 7, label: 'Exp. definitiva con sustitución no disciplinaria', short: 'Def. no discipl.', icon: 'swap', rel: true, pos: true, out: true, tone: 'foul' },
+  brutal: { code: 11, label: 'Expulsión por agresión', short: 'Agresión', icon: 'hand-fist', rel: true, pos: true, out: true, tone: 'foul' },
+  yellow: { code: 9, label: 'Tarjeta amarilla', short: 'Amarilla', icon: 'cards', tone: 'yellow' },
+  red: { code: 10, label: 'Tarjeta roja', short: 'Roja', icon: 'cards', out: true, tone: 'red' },
+  timeout: { code: 8, label: 'Tiempo muerto', short: 'T. muerto', icon: 'clock', team: true, tone: 'play' },
+  other: { code: 12, label: 'Otros', icon: 'note-pencil', tone: 'play' },
+};
+export const MAIN_ACTIONS = ['goal', 'save', 'out', 'post', 'excl', 'penFoul', 'loss', 'steal', 'penGoal', 'penSave', 'penMiss'];
+export const MORE_ACTIONS = ['defDisc', 'defNoSub', 'defSub', 'brutal', 'yellow', 'red', 'timeout', 'other'];
+
+export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+/* ---------- Partido ---------- */
+
+export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, now = Date.now() } = {}) {
+  const teams = names.map((name) => {
+    const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '' }));
+    return { name: name.trim(), players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
+  });
+  return {
+    format: FORMAT, version: VERSION, id: uid(), createdAt: now, updatedAt: now, finished: false,
+    periods, periodSeconds: minutes * 60, only, field, swapped: false,
+    period: 1, clock: { running: false, remaining: minutes * 60, startedAt: 0 },
+    teams, events: [],
+  };
+}
+
+export const teamName = (m, i) => m.teams[i].name || (i === 0 ? 'Equipo A' : 'Equipo B');
+export const findPlayer = (m, team, id) => m.teams[team].players.find((p) => p.id === id) || null;
+
+/** Jugadores que se pintan como gorros: uno por número, aunque dos porteros compartan gorro. */
+export function capList(m, team) {
+  const keeper = keeperAt(m, team, m.period, remaining(m));
+  const byCap = new Map();
+  for (const p of m.teams[team].players) {
+    if (!byCap.has(p.cap) || p.id === keeper) byCap.set(p.cap, p);
+  }
+  return [...byCap.values()].sort((a, b) => a.cap - b.cap);
+}
+
+/* ---------- Reloj (cuenta atrás) ---------- */
+
+export function remaining(m, now = Date.now()) {
+  const c = m.clock;
+  return c.running ? Math.max(0, c.remaining - Math.max(0, now - c.startedAt) / 1000) : c.remaining;
+}
+export function setClock(m, seconds, now = Date.now()) {
+  m.clock.remaining = clamp(seconds, 0, 5999);
+  m.clock.startedAt = now;
+  if (m.clock.remaining === 0) m.clock.running = false;
+}
+export function startClock(m, now = Date.now()) {
+  if (m.clock.remaining <= 0) return;
+  m.clock.startedAt = now;
+  m.clock.running = true;
+}
+export function stopClock(m, now = Date.now()) {
+  m.clock.remaining = remaining(m, now);
+  m.clock.running = false;
+}
+export function goToPeriod(m, period) {
+  const secondHalf = (p) => p > m.periods / 2;
+  if (m.periods > 1 && secondHalf(period) !== secondHalf(m.period)) m.swapped = !m.swapped;
+  m.period = period;
+  m.clock = { running: false, remaining: m.periodSeconds, startedAt: 0 };
+}
+export const fmtTime = (s) => {
+  const t = Math.ceil(s - 1e-6);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+export function parseTime(text) {
+  const r = /^\s*(\d{1,2})(?:[:.,](\d{1,2}))?\s*$/.exec(text);
+  if (!r || Number(r[2] || 0) > 59) return null;
+  return Number(r[1]) * 60 + Number(r[2] || 0);
+}
+
+/* ---------- Orden y porteros ---------- */
+
+// Cuenta atrás: más tiempo restante es antes.
+export const byTime = (a, b) => a.period - b.period || b.t - a.t || (a.at || 0) - (b.at || 0);
+export const sortedEvents = (m) => [...m.events].sort(byTime);
+
+export function keeperAt(m, team, period, t) {
+  let current = null;
+  for (const k of [...m.teams[team].keepers].sort(byTime)) {
+    if (current && (k.period > period || (k.period === period && k.t < t))) break;
+    current = k.player;
+  }
+  return current;
+}
+export function changeKeeper(m, team, player, period, t) {
+  const ks = m.teams[team].keepers.filter((k) => !(k.period === period && k.t === t));
+  ks.push({ player, period, t });
+  m.teams[team].keepers = ks.sort(byTime);
+  reassignSharedCaps(m, team);
+}
+/** Si dos porteros llevan el mismo número, sus acciones van con quien estaba en la portería. */
+export function reassignSharedCaps(m, team) {
+  const count = {};
+  for (const p of m.teams[team].players) count[p.cap] = (count[p.cap] || 0) + 1;
+  const fix = (id, ev) => {
+    const p = findPlayer(m, team, id);
+    if (!p || count[p.cap] < 2) return id;
+    const k = findPlayer(m, team, keeperAt(m, team, ev.period, ev.t));
+    return k && k.cap === p.cap ? k.id : id;
+  };
+  for (const ev of m.events) {
+    if (ev.team === team) ev.player = fix(ev.player, ev);
+    else ev.rel = fix(ev.rel, ev);
+  }
+}
+/** Portero que recibe este tiro (del equipo contrario al que tira). */
+export const keeperOf = (m, ev) => keeperAt(m, 1 - ev.team, ev.period, ev.t);
+
+/* ---------- Acciones ---------- */
+
+export function addEvent(m, { type, team, player = null, period = m.period, t = Math.ceil(remaining(m)), at = Date.now(), ...rest }) {
+  const ev = { id: uid(), type, team, player: ACTIONS[type].team ? null : player, rel: null, pos: null, period, t, at, note: '', ...rest };
+  m.events.push(ev);
+  return ev;
+}
+
+/** Del campo tal como se ve en pantalla al campo guardado, donde el equipo A siempre ataca a la derecha. */
+export const flipPos = (p, swapped) => (p && swapped ? { x: 1 - p.x, y: 1 - p.y } : p);
+
+/** Posición vista desde quien ataca: d = metros a la portería, s = 0 (izquierda) a 1 (derecha). */
+export function attackPos(ev, team = ev.team) {
+  if (!ev.pos) return null;
+  return team === 0
+    ? { d: (1 - ev.pos.x) * POOL.length, s: ev.pos.y }
+    : { d: ev.pos.x * POOL.length, s: 1 - ev.pos.y };
+}
+
+/* ---------- Estadísticas ---------- */
+
+const EMPTY = () => ({
+  goals: 0, shots: 0, saved: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
+  excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
+  loss: 0, steal: 0, timeout: 0, other: 0,
+});
+
+function countOwn(s, type) {
+  const a = ACTIONS[type];
+  if (a.shot) {
+    s.shots++;
+    if (a.penalty) s.penShots++;
+    if (a.shot === 'goal') { s.goals++; if (a.penalty) s.penGoals++; }
+    if (a.shot === 'save') s.saved++;
+    if (a.shot === 'post') s.post++;
+    if (a.shot === 'out') s.out++;
+  } else if (type === 'red') s.red++;
+  else if (a.out) s.definitive++;
+  else s[type]++;
+}
+function countWon(s, type) {
+  if (type === 'penFoul') s.penWon++;
+  else s.exclWon++;
+}
+
+export const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+export const hasActivity = (s) => Object.values(s).some((v) => v > 0);
+
+export function score(m, period = null) {
+  const r = [0, 0];
+  for (const ev of m.events) if (ACTIONS[ev.type].shot === 'goal' && (period === null || ev.period === period)) r[ev.team]++;
+  return r;
+}
+
+export function stats(m) {
+  const teams = [EMPTY(), EMPTY()];
+  const players = [new Map(), new Map()];
+  const unknown = [EMPTY(), EMPTY()];
+  const keepers = [new Map(), new Map()];
+  m.teams.forEach((t, i) => t.players.forEach((p) => players[i].set(p.id, EMPTY())));
+  const who = (team, id) => players[team].get(id) || unknown[team];
+
+  for (const ev of m.events) {
+    const a = ACTIONS[ev.type];
+    countOwn(teams[ev.team], ev.type);
+    countOwn(who(ev.team, ev.player), ev.type);
+    if (a.rel) {
+      const rival = 1 - ev.team;
+      countWon(teams[rival], ev.type);
+      if (ev.rel) countWon(who(rival, ev.rel), ev.type);
+    }
+    if (a.shot === 'goal' || a.shot === 'save') {
+      const id = keeperOf(m, ev);
+      if (id) {
+        const map = keepers[1 - ev.team];
+        const k = map.get(id) || { saves: 0, conceded: 0, penSaves: 0 };
+        if (a.shot === 'goal') k.conceded++;
+        else { k.saves++; if (a.penalty) k.penSaves++; }
+        map.set(id, k);
+      }
+    }
+  }
+  return { teams, players, unknown, keepers };
+}
+
+/** Faltas personales (exclusiones y penaltis cometidos) y si ha quedado fuera del partido. */
+export function capStatus(m, team, id) {
+  let fouls = 0;
+  let out = false;
+  for (const ev of m.events) {
+    if (ev.team !== team || ev.player !== id) continue;
+    if (ACTIONS[ev.type].personal) fouls++;
+    if (ACTIONS[ev.type].out) out = true;
+  }
+  return { fouls, out: out || fouls >= 3 };
+}
+
+/** Zonas de tiro: izquierda, centro y derecha, dentro y fuera de los 6 m. */
+export function shotZones(shots) {
+  const z = Array.from({ length: 6 }, () => ({ goals: 0, shots: 0 }));
+  for (const ev of shots) {
+    const p = attackPos(ev);
+    if (!p) continue;
+    const i = (p.d <= 6 ? 0 : 3) + (p.s < 1 / 3 ? 0 : p.s < 2 / 3 ? 1 : 2);
+    z[i].shots++;
+    if (ACTIONS[ev.type].shot === 'goal') z[i].goals++;
+  }
+  return z;
+}
+
+/* ---------- Ficheros ---------- */
+
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const int = (v, lo, hi, dflt) => (Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : dflt);
+const id = (v) => (typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v) ? v : null);
+
+/** Reconstruye un partido campo a campo: lo que venga de un fichero ajeno no se da por bueno. */
+export function normalizeMatch(raw) {
+  if (!raw || raw.format !== FORMAT || !Array.isArray(raw.teams) || raw.teams.length !== 2 || !Array.isArray(raw.events)) {
+    throw new Error('Este fichero no es un partido de WASP Estadísticas.');
+  }
+  if (raw.version > VERSION) throw new Error('Este partido se guardó con una versión más nueva de la app. Actualízala y vuelve a probar.');
+  const periods = int(raw.periods, 1, 8, 4);
+  const periodSeconds = int(raw.periodSeconds, 60, 5940, 480);
+  const teams = raw.teams.map((t) => {
+    const seen = new Set();
+    const players = (Array.isArray(t?.players) ? t.players : []).slice(0, 30)
+      .map((p) => ({ id: id(p?.id), cap: int(p?.cap, 0, 99, 0), name: str(p?.name, 40) }))
+      .filter((p) => p.id && !seen.has(p.id) && seen.add(p.id));
+    if (!players.length) throw new Error('El fichero está incompleto: falta la lista de jugadores.');
+    const keepers = (Array.isArray(t.keepers) ? t.keepers : [])
+      .filter((k) => seen.has(k?.player))
+      .map((k) => ({ player: k.player, period: int(k.period, 1, periods, 1), t: int(k.t, 0, 5999, periodSeconds) }));
+    if (!keepers.length) keepers.push({ player: players[0].id, period: 1, t: periodSeconds });
+    return { name: str(t.name, 40), players, keepers };
+  });
+  const has = (team, v) => (teams[team].players.some((p) => p.id === v) ? v : null);
+  const used = new Set();
+  const events = raw.events.slice(0, 5000)
+    .filter((e) => e && Object.hasOwn(ACTIONS, e.type) && (e.team === 0 || e.team === 1))
+    .map((e) => {
+      let eid = id(e.id);
+      if (!eid || used.has(eid)) eid = uid();
+      used.add(eid);
+      const pos = e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.y) ? { x: clamp(e.pos.x, 0, 1), y: clamp(e.pos.y, 0, 1) } : null;
+      return {
+        id: eid, type: e.type, team: e.team, player: has(e.team, e.player), rel: has(1 - e.team, e.rel), pos,
+        period: int(e.period, 1, periods, 1), t: int(e.t, 0, 5999, 0), at: int(e.at, 0, 1e14, 0), note: str(e.note, 200),
+      };
+    });
+  const now = Date.now();
+  const c = raw.clock || {};
+  return {
+    format: FORMAT, version: VERSION, id: id(raw.id) || uid(),
+    createdAt: int(raw.createdAt, 0, 1e14, now), updatedAt: int(raw.updatedAt, 0, 1e14, now), finished: raw.finished === true,
+    periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
+    field: raw.field !== false, swapped: raw.swapped === true, period: int(raw.period, 1, periods, 1),
+    clock: {
+      running: c.running === true,
+      remaining: Number.isFinite(c.remaining) ? clamp(c.remaining, 0, 5999) : periodSeconds,
+      startedAt: int(c.startedAt, 0, 1e14, 0),
+    },
+    teams, events,
+  };
+}
+
+/** Lee un fichero compartido (un partido) o una copia de seguridad (varios). */
+export function parseFile(text) {
+  let data;
+  try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('No se puede leer: el fichero no es de esta app o está dañado.'); }
+  const list = data?.format === `${FORMAT}-copia` && Array.isArray(data.matches) ? data.matches : [data];
+  return list.map(normalizeMatch);
+}
+export function serializeMatch(m, now = Date.now()) {
+  const copy = structuredClone(m);
+  stopClock(copy, now);
+  return JSON.stringify(copy);
+}
+export const serializeBackup = (list) =>
+  JSON.stringify({ format: `${FORMAT}-copia`, version: VERSION, matches: list.map((m) => JSON.parse(serializeMatch(m))) });
+
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'equipo';
+export const isoDay = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export const fileName = (m) => `wasp-${isoDay(m.createdAt)}-${slug(teamName(m, 0))}-${slug(teamName(m, 1))}.txt`;
+export const playerOrder = (m, team) => [...m.teams[team].players].sort((a, b) => a.cap - b.cap);
