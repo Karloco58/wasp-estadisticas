@@ -99,7 +99,7 @@ async function receive() {
   const box = await caches.open('recibido');
   const res = await box.match('fichero');
   if (res) await openFile(new File([await res.blob()], 'recibido.txt'), { render, go });
-  else toast('No ha llegado ningún fichero. Prueba con «Importar».');
+  else toast('El móvil no ha pasado el fichero. Guárdalo y ábrelo con «Importar».');
   await box.delete('fichero');
   history.replaceState(null, '', location.pathname + location.hash);
 }

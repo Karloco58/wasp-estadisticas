@@ -1,6 +1,6 @@
 // Guarda la app entera en el dispositivo para que funcione sin internet.
 // Las dos líneas siguientes las genera tools/build-sw.mjs.
-const VERSION = '4d82f871e424';
+const VERSION = '3e6daa38bd83';
 const FILES = ["./","index.html","manifest.webmanifest","css/app.css","css/skin.css","js/app.js","js/awake.js","js/coach.js","js/demo-training.js","js/demo.js","js/edit.js","js/home.js","js/icons.js","js/live.js","js/model.js","js/pair.js","js/parts.js","js/pool.js","js/roster.js","js/share.js","js/squad.js","js/stats.js","js/store.js","js/summary.js","js/tables.js","js/team.js","js/theme.js","js/training.js","js/ui.js","js/version.js","fonts/barlow-latin-400-normal.woff2","fonts/barlow-latin-500-normal.woff2","fonts/barlow-latin-600-normal.woff2","fonts/oxanium-latin-600-normal.woff2","fonts/oxanium-latin-700-normal.woff2","fonts/oxanium-latin-800-normal.woff2","img/apple-touch-icon.png","img/avispa.png","img/favicon-32.png","img/icono-192.png","img/icono-512.png","img/icono-maskable-512.png","img/wasp-completo.png"];
 const CACHE = `wasp-${VERSION}`;
 
@@ -19,7 +19,8 @@ async function receive(request) {
   const box = await caches.open('recibido');
   await box.delete('fichero');
   const file = (await request.formData()).get('fichero');
-  if (file instanceof File) await box.put('fichero', new Response(file));
+  // Un vídeo o algo enorme compartido por error no se copia entero.
+  if (file instanceof File && file.size && file.size <= 20e6) await box.put('fichero', new Response(file));
   return Response.redirect('./?recibido=1', 303);
 }
 self.addEventListener('fetch', (e) => {
@@ -30,6 +31,10 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
+    // El manifiesto, siempre el último si hay internet: al instalar, el móvil copia lo que diga.
+    if (hit && e.request.url.endsWith('.webmanifest')) {
+      try { const fresh = await fetch(e.request); return fresh.ok ? fresh : hit; } catch { return hit; }
+    }
     if (hit) return hit;
     try { return await fetch(e.request); } catch (err) {
       if (e.request.mode === 'navigate') return c.match('./');
