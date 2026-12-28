@@ -1,5 +1,6 @@
-import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, uid, teamName } from './model.js';
-import { listMatches, loadMatch, saveMatch } from './store.js';
+import { parseFile, serializeBackup, serializeMatch, fileName, isoDay, rawTeams, uid, teamName } from './model.js';
+import { listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
+import { normalizeTeam } from './squad.js';
 import { confirmSheet, icon, sheet, toast } from './ui.js';
 
 function download(file) {
@@ -38,14 +39,17 @@ function send(name, text, title) {
 }
 
 export const shareMatch = (m) => send(fileName(m), serializeMatch(m), `${teamName(m, 0)} - ${teamName(m, 1)}`);
-export const shareBackup = () => send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(listMatches()), 'Copia de WASP Estadísticas');
+export const shareBackup = () => send(`wasp-copia-${isoDay(Date.now())}.txt`, serializeBackup(listMatches(), listTeams()), 'Copia de WASP Estadísticas');
 
 /** Importa el fichero elegido. `done(partido)` recibe el último guardado. */
 export async function importFile(file, done) {
   let list;
+  let teams;
   try {
     if (file.size > 20e6) throw new Error('El fichero es demasiado grande para ser un partido.');
-    list = parseFile(await file.text());
+    const text = await file.text();
+    list = parseFile(text);
+    teams = rawTeams(text).map(normalizeTeam).filter(Boolean);
   } catch (err) {
     toast(err.message);
     return;
@@ -53,11 +57,13 @@ export async function importFile(file, done) {
   const put = (items) => {
     const saved = items.filter(saveMatch);
     if (saved.length !== items.length) return;
-    toast(saved.length === 1 ? 'Partido importado' : `${saved.length} partidos importados`);
+    // De un equipo que ya está aquí se queda la versión más reciente.
+    for (const t of teams) if ((loadTeam(t.id)?.updatedAt ?? -1) < t.updatedAt) saveTeam(t, false);
+    toast(saved.length === 1 ? 'Partido importado' : saved.length ? `${saved.length} partidos importados` : 'Equipos importados');
     done(saved.length === 1 ? saved[0] : null);
   };
   const repeated = list.filter((m) => loadMatch(m.id));
-  if (!list.length) toast('La copia no tiene ningún partido.');
+  if (!list.length && !teams.length) toast('La copia no tiene ningún partido.');
   else if (!repeated.length) put(list);
   else {
     confirmSheet({

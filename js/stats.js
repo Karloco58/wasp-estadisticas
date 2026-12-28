@@ -6,6 +6,7 @@ import { saveMatch } from './store.js';
 import { shareMatch } from './share.js';
 import { editEvent, editSettings } from './edit.js';
 import { cap, capOf, eventRow, eventText, playerLabel } from './parts.js';
+import { keeperTable, statsTable } from './tables.js';
 import { goalView, halfPool, mark, pool } from './pool.js';
 import { esc, icon } from './ui.js';
 
@@ -58,23 +59,15 @@ export function statsView(m, { render, go }) {
   }
 
   function playersTab(st) {
-    const cols = [
-      ['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => pct(s.goals, s.shots)], ['Penaltis', (s) => (s.penShots ? `${s.penGoals}/${s.penShots}` : 0)],
-      ['Se lo paran', (s) => s.saved], ['Se lo bloquean', (s) => s.blocked], ['Al palo', (s) => s.post], ['Fuera', (s) => s.out],
-      ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Contrafalta', (s) => s.counter],
-      ['Roba balón', (s) => s.steal, 'first'], ['Bloquea', (s) => s.blocks], ['Expulsado', (s) => s.excl], ['Hace penalti', (s) => s.penFoul],
-      ['Exp. definitiva', (s) => s.definitive, 'first'], ['Amarilla', (s) => s.yellow], ['Roja', (s) => s.red],
-    ];
-    const line = (head, s) => `<tr><th>${head}</th>${cols.map(([, f, first = '']) => { const v = f(s); return `<td class="${first} ${v === 0 || v === '–' ? 'z' : ''}">${v}</td>`; }).join('')}</tr>`;
     const list = playerOrder(m, team).filter((p) => p.name || hasActivity(st.players[team].get(p.id)));
     const ks = [...st.keepers[team]];
     return `${teamPick()}
-      ${ks.length ? `<section class="card"><h2>Porteros</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th><th>Paradas</th><th>Goles recibidos</th><th>Acierto</th><th>Penaltis parados</th></tr></thead><tbody>
-        ${ks.map(([id, k]) => `<tr><th>${cap(team, findPlayer(m, team, id).cap, true)}${esc(findPlayer(m, team, id).name)}</th><td>${k.saves}</td><td>${k.conceded}</td><td><b>${pct(k.saves, k.saves + k.conceded)}</b></td><td>${k.penSaves}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-      <section class="card"><h2>Jugadores</h2>${list.length || hasActivity(st.unknown[team]) ? `<div class="scroll-x" data-scroll="players"><table class="tb sticky"><thead><tr class="groups-h"><th></th><th colspan="12">Ataque</th><th colspan="4" class="first">Defensa</th><th colspan="3" class="first">Sanciones</th></tr><tr><th></th>${cols.map(([l, , first = '']) => `<th class="${first}">${l}</th>`).join('')}</tr></thead><tbody>
-        ${list.map((p) => line(`${capOf(m, team, p.id)}${esc(p.name)}`, st.players[team].get(p.id))).join('')}
-        ${hasActivity(st.unknown[team]) ? line(`${cap(team, '?')}Sin número`, st.unknown[team]) : ''}
-        ${line('Total', st.teams[team])}</tbody></table></div>` : '<p class="hint">Aún no hay acciones de este equipo.</p>'}
+      ${ks.length ? `<section class="card"><h2>Porteros</h2>${keeperTable(ks.map(([id, k]) => ({ head: `${cap(team, findPlayer(m, team, id).cap, true)}${esc(findPlayer(m, team, id).name)}`, k })))}</section>` : ''}
+      <section class="card"><h2>Jugadores</h2>${list.length || hasActivity(st.unknown[team]) ? statsTable([
+        ...list.map((p) => ({ head: `${capOf(m, team, p.id)}${esc(p.name)}`, s: st.players[team].get(p.id) })),
+        ...(hasActivity(st.unknown[team]) ? [{ head: `${cap(team, '?')}Sin número`, s: st.unknown[team] }] : []),
+        { head: 'Total', s: st.teams[team] },
+      ]) : '<p class="hint">Aún no hay acciones de este equipo.</p>'}
         <button type="button" class="ghost" data-act="players">${icon('pencil-simple')}Poner nombres, gorros y porteros</button></section>`;
   }
 

@@ -1,20 +1,36 @@
 // Nombres, números de gorro y quién estuvo en la portería.
 import { MAX_CAPS, byTime, fmtTime, parseTime, playerOrder, reassignSharedCaps, teamName, uid } from './model.js';
-import { saveMatch } from './store.js';
+import { assign, norm, person, sortedPeople, teamFromSide, updateCaps } from './squad.js';
+import { listMatches, listTeams, loadTeam, saveMatch, saveTeam } from './store.js';
+import { pairSheet, renamePerson } from './pair.js';
 import { periodOptions } from './edit.js';
 import { cap, playerLabel } from './parts.js';
-import { esc, icon, toast } from './ui.js';
+import { esc, icon, sheet, toast } from './ui.js';
 
 const MAX_PLAYERS = MAX_CAPS + 3; // margen para porteros que comparten número
 
 export function rosterView(m, { render, go }) {
   for (const t of m.teams) t.keepers.sort(byTime);
   const commit = () => { saveMatch(m); render(); };
+  const saved = (i) => loadTeam(m.teams[i].ref);
+  const free = (t, squad) => sortedPeople(squad).filter((x) => !t.players.some((p) => p.ref === x.id));
+  /** Guarda el partido y pasa al equipo los números de su último partido. */
+  const keepCaps = (i, squad = saved(i)) => {
+    saveMatch(m);
+    if (squad) { updateCaps(squad, listMatches(), m); saveTeam(squad); }
+  };
   const inUse = (team, id) => m.events.some((e) => (e.team === team ? e.player : e.rel) === id) || m.teams[team].keepers.some((k) => k.player === id);
 
   function team(i) {
     const t = m.teams[i];
+    const squad = saved(i);
+    const nameCell = (p) => (squad && person(squad, p.ref)
+      ? `<button type="button" class="who" data-act="who" data-team="${i}" data-id="${p.id}" aria-label="Cambiar a ${esc(p.name)}"><span>${esc(p.name)}</span>${icon('pencil-simple')}</button>`
+      : `<input data-f="name" data-team="${i}" data-id="${p.id}" value="${esc(p.name)}" placeholder="Nombre" maxlength="40" aria-label="Nombre del gorro ${p.cap}" autocomplete="off" ${squad ? `list="people${i}"` : ''}>`);
     return `<section class="card"><h2>${cap(i, 'AB'[i])}<input data-f="team" data-team="${i}" value="${esc(t.name)}" placeholder="Equipo ${'AB'[i]}" maxlength="40" aria-label="Nombre del equipo ${'AB'[i]}" autocomplete="off"></h2>
+      ${squad ? `<div class="saved">${icon('check')}<span>Guardado en <b>${esc(squad.name)}</b></span><button type="button" class="link" data-act="squad" data-team="${i}">Ver equipo</button><button type="button" class="link" data-act="pairs" data-team="${i}">Quién es quién</button></div>
+        <datalist id="people${i}">${free(t, squad).map((x) => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>`
+      : `<button type="button" class="primary" data-act="save" data-team="${i}">${icon('users')}Guardar equipo</button><p class="hint">Así reutilizas los nombres en otros partidos y sumas las estadísticas de cada jugador.</p>`}
       <h3>Porteros</h3><p class="hint">Quién estaba en la portería y desde qué minuto. De aquí salen las paradas de cada uno.</p>
       <ul class="keepers">${t.keepers.map((k, n) => `<li>
         <select data-f="kp" data-team="${i}" data-n="${n}" aria-label="Portero">${playerOrder(m, i).map((p) => `<option value="${p.id}" ${p.id === k.player ? 'selected' : ''}>${esc(playerLabel(m, i, p.id))}</option>`).join('')}</select>
@@ -24,7 +40,7 @@ export function rosterView(m, { render, go }) {
       <button type="button" class="ghost" data-act="addk" data-team="${i}">${icon('plus')}Añadir cambio de portero</button>
       <h3>Jugadores</h3><ul class="players">${playerOrder(m, i).map((p) => `<li>
         <input class="num" type="number" min="0" max="99" data-f="cap" data-team="${i}" data-id="${p.id}" value="${p.cap}" aria-label="Número de gorro">
-        <input data-f="name" data-team="${i}" data-id="${p.id}" value="${esc(p.name)}" placeholder="Nombre" maxlength="40" aria-label="Nombre del gorro ${p.cap}" autocomplete="off">
+        ${nameCell(p)}
         <button type="button" class="ghost sq" data-act="delp" data-team="${i}" data-id="${p.id}" aria-label="Quitar el gorro ${p.cap}">${icon('trash')}</button></li>`).join('')}</ul>
       <p class="hint">Si dos porteros comparten número, ponlo repetido: cada acción irá con quien estaba en la portería.</p>
       <button type="button" class="ghost" data-act="addp" data-team="${i}">${icon('plus')}Añadir jugador</button></section>`;
@@ -42,7 +58,17 @@ export function rosterView(m, { render, go }) {
     const t = m.teams[i];
     if (f === 'team') t.name = el.value.trim();
     const p = t.players.find((x) => x.id === id);
-    if (f === 'name') p.name = el.value.trim();
+    if (f === 'name') {
+      const name = el.value.trim();
+      const squad = saved(i);
+      if (squad && name) {
+        const known = squad.players.some((x) => norm(x.name) === norm(name));
+        if (!assign(squad, t, p, { name })) { toast(`${name} ya está en este partido con otro gorro.`); el.value = p.name; return; }
+        saveTeam(squad);
+        keepCaps(i, squad);
+        if (known) toast(`${p.name}: es quien ya tenías en el equipo`);
+      } else { p.name = name; p.ref = null; }
+    }
     if (f === 'cap') {
       const v = Math.round(Number(el.value));
       const others = new Set(t.players.filter((x) => x.id !== id).map((x) => x.cap));
@@ -60,14 +86,62 @@ export function rosterView(m, { render, go }) {
       el.value = fmtTime(t.keepers[n].t);
     }
     reassignSharedCaps(m, i);
-    saveMatch(m);
+    if (f === 'cap') keepCaps(i);
+    else saveMatch(m);
     // Sin repintar: así no se pierde el teclado ni el toque que cierra el campo.
     if (p) {
       document.querySelectorAll(`select[data-f="kp"][data-team="${i}"] option[value="${p.id}"]`).forEach((o) => { o.textContent = playerLabel(m, i, p.id); });
     }
   }
 
+  /** Cambiar a una persona del equipo: errata en el nombre o es otra. */
+  function who(i, id) {
+    const t = m.teams[i];
+    const p = t.players.find((x) => x.id === id);
+    const squad = saved(i);
+    const s = sheet({
+      title: `Gorro ${p.cap}: ${p.name}`,
+      render: () => `<div class="form"><label>Corregir nombre<input name="fix" value="${esc(p.name)}" maxlength="40" autocomplete="off"></label>
+          <button type="button" class="ghost" data-act="fix">${icon('pencil-simple')}Corregir nombre</button><p class="hint">Es la misma persona. Se corrige en todos sus partidos.</p></div>
+        <h3>Es otro jugador</h3><p class="hint">Este gorro lo llevó otra persona en este partido.</p><div class="form">
+          ${free(t, squad).length ? `<label>Del equipo<select name="other"><option value="">Elige…</option>${free(t, squad).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+          <label>O un nombre nuevo<input name="fresh" maxlength="40" autocomplete="off"></label>
+          <button type="button" class="ghost" data-act="other">${icon('swap')}Es otro jugador</button></div>`,
+      act: (name) => {
+        const val = (n) => s.el.querySelector(`[name=${n}]`)?.value.trim() || '';
+        if (name === 'fix') {
+          if (!val('fix')) { toast('Escribe un nombre.'); return; }
+          renamePerson(squad, p.ref, val('fix'), m);
+        } else {
+          const fresh = val('fresh');
+          if (!fresh && !val('other')) { toast('Elige a alguien o escribe un nombre.'); return; }
+          if (!assign(squad, t, p, fresh ? { name: fresh } : { id: val('other') })) { toast(`${fresh} ya está en este partido con otro gorro.`); return; }
+          saveTeam(squad);
+          keepCaps(i, squad);
+        }
+        s.close();
+        commit();
+      },
+    });
+  }
+
+  function save(i) {
+    const t = m.teams[i];
+    if (!t.name) { toast('Ponle nombre al equipo para guardarlo.'); return; }
+    const same = listTeams().find((x) => norm(x.name) === norm(t.name));
+    if (same) { pairSheet(same, m, i, commit); return; }
+    if (!t.players.some((p) => p.name)) { toast('Pon al menos el nombre de un jugador.'); return; }
+    const squad = teamFromSide(t);
+    if (!saveTeam(squad)) return;
+    commit();
+    toast(`${squad.name} guardado`, { label: 'Ver equipo', run: () => go(`e/${squad.id}`) });
+  }
+
   const acts = {
+    who: (el) => who(Number(el.dataset.team), el.dataset.id),
+    save: (el) => save(Number(el.dataset.team)),
+    squad: (el) => go(`e/${m.teams[Number(el.dataset.team)].ref}`),
+    pairs: (el) => { const i = Number(el.dataset.team); pairSheet(saved(i), m, i, commit); },
     back: () => go(m.finished ? `p/${m.id}/datos` : `p/${m.id}`),
     addp: (el) => {
       const t = m.teams[Number(el.dataset.team)];
@@ -75,7 +149,7 @@ export function rosterView(m, { render, go }) {
       const caps = new Set(t.players.map((p) => p.cap));
       let c = 1;
       if (caps.size < MAX_CAPS) while (caps.has(c)) c++;
-      t.players.push({ id: uid(), cap: c, name: '' });
+      t.players.push({ id: uid(), cap: c, name: '', ref: null });
       commit();
     },
     delp: (el) => {

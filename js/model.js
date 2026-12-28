@@ -196,7 +196,7 @@ export function attackPos(ev, team = ev.team) {
 
 /* ---------- Estadísticas ---------- */
 
-const EMPTY = () => ({
+export const emptyStats = () => ({
   goals: 0, shots: 0, saved: 0, blocked: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
   excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
   loss: 0, counter: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
@@ -232,11 +232,11 @@ export function score(m, period = null) {
 }
 
 export function stats(m) {
-  const teams = [EMPTY(), EMPTY()];
+  const teams = [emptyStats(), emptyStats()];
   const players = [new Map(), new Map()];
-  const unknown = [EMPTY(), EMPTY()];
+  const unknown = [emptyStats(), emptyStats()];
   const keepers = [new Map(), new Map()];
-  m.teams.forEach((t, i) => t.players.forEach((p) => players[i].set(p.id, EMPTY())));
+  m.teams.forEach((t, i) => t.players.forEach((p) => players[i].set(p.id, emptyStats())));
   const who = (team, id) => players[team].get(id) || unknown[team];
 
   for (const ev of m.events) {
@@ -359,10 +359,15 @@ export function normalizeMatch(raw) {
   };
 }
 
+function parseJson(text) {
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('No se puede leer: el fichero no es de esta app o está dañado.'); }
+}
+/** Equipos guardados que vienen en una copia de seguridad, sin revisar. */
+export const rawTeams = (text) => { const d = parseJson(text); return Array.isArray(d?.teams) && d.format === `${FORMAT}-copia` ? d.teams : []; };
+
 /** Lee un fichero compartido (un partido) o una copia de seguridad (varios). */
 export function parseFile(text) {
-  let data;
-  try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('No se puede leer: el fichero no es de esta app o está dañado.'); }
+  const data = parseJson(text);
   const list = data?.format === `${FORMAT}-copia` && Array.isArray(data.matches) ? data.matches : [data];
   return list.map(normalizeMatch);
 }
@@ -371,8 +376,8 @@ export function serializeMatch(m, now = Date.now()) {
   stopClock(copy, now);
   return JSON.stringify(copy);
 }
-export const serializeBackup = (list) =>
-  JSON.stringify({ format: `${FORMAT}-copia`, version: VERSION, matches: list.map((m) => JSON.parse(serializeMatch(m))) });
+export const serializeBackup = (list, teams = []) =>
+  JSON.stringify({ format: `${FORMAT}-copia`, version: VERSION, teams, matches: list.map((m) => JSON.parse(serializeMatch(m))) });
 
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'equipo';
 export const isoDay = (ms) => {

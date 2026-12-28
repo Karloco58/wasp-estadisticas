@@ -8,6 +8,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede serv
 
 - `js/model.js`: reglas, reloj, estadísticas y formato de los ficheros. No toca la pantalla.
 - `js/live.js`: toma de datos. `js/stats.js`: estadísticas. `js/roster.js`: nombres, gorros y porteros.
+- `js/squad.js`: equipos guardados y totales por persona. `js/team.js`: página del equipo y fichas.
 - `sw.js`: copia sin conexión.
 
 Cada jugador tiene su propio identificador y el gorro es un dato del partido, para poder seguir a un jugador aunque cambie de número.

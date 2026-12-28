@@ -1,8 +1,9 @@
-import { loadMatch, setErrorHandler } from './store.js';
+import { loadMatch, loadTeam, setErrorHandler } from './store.js';
 import { homeView } from './home.js';
 import { liveView } from './live.js';
 import { rosterView } from './roster.js';
 import { statsView } from './stats.js';
+import { playerView, teamView } from './team.js';
 import { toast } from './ui.js';
 
 const root = document.getElementById('app');
@@ -31,8 +32,11 @@ function route() {
   const [, kind, id, sub] = location.hash.split('/');
   const m = kind === 'p' && id ? loadMatch(id) : null;
   const ctx = { render, go, app };
+  const team = kind === 'e' && id ? loadTeam(id) : null;
   if (kind === 'p' && !m) toast('Ese partido no está en este dispositivo.');
-  if (!m) view = homeView(ctx);
+  if (kind === 'e' && !team) toast('Ese equipo no está en este dispositivo.');
+  if (team) view = team.players.some((p) => p.id === sub) ? playerView(team, sub, ctx) : teamView(team, ctx);
+  else if (!m) view = homeView(ctx);
   else if (sub === 'datos') view = statsView(m, ctx);
   else if (sub === 'equipos') view = rosterView(m, ctx);
   else view = liveView(m, ctx);

@@ -1,5 +1,6 @@
 import { createMatch, score, teamName } from './model.js';
-import { askPersistence, deleteMatch, listMatches, loadMatch, saveMatch } from './store.js';
+import { applyLineup, createTeam } from './squad.js';
+import { askPersistence, deleteMatch, listMatches, listTeams, loadMatch, loadTeam, saveMatch, saveTeam } from './store.js';
 import { importFile, shareBackup, shareMatch } from './share.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
@@ -7,12 +8,36 @@ const day = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', m
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
+
 export function homeView({ render, go, app }) {
   function install() {
     if (standalone()) return '';
     if (app.installPrompt) return `<button type="button" class="ghost" data-act="install">${icon('download-simple')}Instalar en este dispositivo</button>`;
     if (isIOS) return `<p class="hint">Para instalarla en iPhone o iPad: abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</p>`;
     return '';
+  }
+
+  function teams() {
+    const list = listTeams();
+    return `${list.length ? `<ul>${list.map((t) => `<li><button type="button" class="match team" data-act="team" data-id="${t.id}"><span>${esc(t.name)}</span><small>${t.players.length} ${t.players.length === 1 ? 'jugador' : 'jugadores'}</small></button></li>`).join('')}</ul>`
+      : '<p class="hint">Aún no hay equipos guardados. Guárdalos desde un partido, en «Nombres, gorros y porteros», o crea uno aquí.</p>'}
+      <button type="button" class="ghost" data-act="newteam">${icon('plus')}Crear equipo</button>`;
+  }
+  function newTeam() {
+    const s = sheet({
+      title: 'Crear equipo',
+      render: () => `<form class="form"><label>Nombre<input name="name" maxlength="40" required autocomplete="off"></label><div class="row end"><button class="primary">${icon('check')}Crear</button></div></form>`,
+    });
+    s.el.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const name = new FormData(e.target).get('name').trim();
+      if (!name) return;
+      const team = createTeam(name);
+      if (!saveTeam(team)) return;
+      s.close();
+      go(`e/${team.id}`);
+    };
   }
 
   function html() {
@@ -24,8 +49,8 @@ export function homeView({ render, go, app }) {
           <button type="button" class="ghost" data-act="import">${icon('download-simple')}Importar partido</button>${install()}
           <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div></div></div>
       ${app.updateReady ? `<div class="update"><span>Hay una versión nueva de la app.</span><button type="button" class="primary" data-act="update">Actualizar</button></div>` : ''}
-      <main class="matches"><h2>Partidos</h2>
-        ${list.length ? `<ul>${list.map((m) => {
+      <main class="matches"><nav class="tabs" aria-label="Secciones">${[['partidos', 'Partidos'], ['equipos', 'Equipos']].map(([k, l]) => `<button type="button" data-act="tab" data-v="${k}" aria-current="${tab === k}">${l}</button>`).join('')}</nav>
+        ${tab === 'equipos' ? teams() : list.length ? `<ul>${list.map((m) => {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
             <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
@@ -38,17 +63,21 @@ export function homeView({ render, go, app }) {
   }
 
   function newMatch() {
+    const squads = listTeams();
+    const pick = (n, label) => `<label>${label}${squads.length ? `<select name="squad-${n}"><option value="">Escribir el nombre</option>${squads.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>` : ''}<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off"></label>`;
     const s = sheet({
       title: 'Nuevo partido',
       render: () => `<form class="form cols" id="new">
-          <label>Equipo A (gorro blanco)<input name="a" maxlength="40" placeholder="Opcional" autocomplete="off"></label>
-          <label>Equipo B (gorro azul)<input name="b" maxlength="40" placeholder="Opcional" autocomplete="off"></label>
+          ${pick('a', 'Equipo A (gorro blanco)')}${pick('b', 'Equipo B (gorro azul)')}
           <label>Tomo datos de<select name="only"><option value="">Los dos equipos</option><option value="0">Solo el equipo A</option><option value="1">Solo el equipo B</option></select></label>
           <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="4" required></label>
           <label>Minutos<input type="number" name="minutes" min="1" max="99" value="8" required></label></div>
-          <label class="check full"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
-          <label class="check full"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
+          <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
+          <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
           <div class="row end full"><button class="yellow big">${icon('play')}Empezar</button></div></form>`,
+    });
+    s.el.addEventListener('change', (e) => {
+      if (e.target.name?.startsWith('squad-')) s.el.querySelector(`[name=${e.target.name.slice(6)}]`).hidden = Boolean(e.target.value);
     });
     s.el.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
@@ -57,10 +86,15 @@ export function homeView({ render, go, app }) {
         names: [f.get('a'), f.get('b')], periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
         only: f.get('only') === '' ? null : Number(f.get('only')), field: f.has('field'), goal: f.has('goal'),
       });
+      const matches = listMatches();
+      const skipped = ['a', 'b'].flatMap((n, i) => { const t = loadTeam(f.get(`squad-${n}`)); return t ? applyLineup(m, i, t, matches) : []; });
       if (!saveMatch(m)) return;
       askPersistence();
       s.close();
       go(`p/${m.id}`);
+      if (skipped.length) {
+        sheet({ title: 'Números repetidos', render: () => `<p>Se han quedado fuera porque su número ya lo lleva otra persona: <b>${esc(skipped.join(', '))}</b>.</p><p>Si juegan, añádelos con su número en «Nombres, gorros y porteros».</p><div class="row end"><button type="button" class="primary" data-act="close">Entendido</button></div>` });
+      }
     };
   }
 
@@ -91,6 +125,9 @@ export function homeView({ render, go, app }) {
 
   const acts = {
     new: newMatch,
+    newteam: newTeam,
+    tab: (el) => { tab = el.dataset.v; render(); },
+    team: (el) => go(`e/${el.dataset.id}`),
     import: () => document.getElementById('file').click(),
     backup: shareBackup,
     open: (el) => go(loadMatch(el.dataset.id).finished ? `p/${el.dataset.id}/datos` : `p/${el.dataset.id}`),
