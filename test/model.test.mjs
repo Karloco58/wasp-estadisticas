@@ -60,6 +60,30 @@ test('exclusiones y penaltis provocados van con quien los provoca', () => {
   assert.equal(M.capStatus(m, 1, p(m, 1, 4)).out, true);
 });
 
+test('un tiro bloqueado cuenta una vez: tiro para uno, bloqueo para el otro, nada para el portero', () => {
+  const m = match();
+  M.addEvent(m, { type: 'block', team: 0, player: p(m, 0, 7), rel: p(m, 1, 5) });
+  const s = M.stats(m);
+  assert.equal(s.players[0].get(p(m, 0, 7)).shots, 1);
+  assert.equal(s.players[0].get(p(m, 0, 7)).blocked, 1);
+  assert.equal(s.players[1].get(p(m, 1, 5)).blocks, 1);
+  assert.equal(s.players[1].get(p(m, 1, 5)).exclWon, 0);
+  assert.equal(s.teams[1].blocks, 1);
+  assert.equal(s.keepers[1].size, 0);
+});
+
+test('todos los botones llevan a una acción que existe', () => {
+  for (const b of Object.values(M.BUTTONS).flat()) assert.ok(b.step ? M.BUTTONS[b.step] : M.ACTIONS[b.type], b.label);
+});
+
+test('se abren los partidos guardados con la versión anterior', () => {
+  const m = match();
+  for (const type of Object.keys(M.ACTIONS)) if (type !== 'block') M.addEvent(m, { type, team: 0, player: p(m, 0, 7), at: T0 });
+  const [back] = M.parseFile(JSON.stringify({ ...m, version: 1 }));
+  assert.deepEqual(back.events, m.events);
+  assert.equal(back.version, M.VERSION);
+});
+
 test('dos porteros con el mismo gorro: cada acción va con quien estaba', () => {
   const m = match();
   m.teams[1].players.push({ id: 'suplente', cap: 1, name: 'Suplente' });

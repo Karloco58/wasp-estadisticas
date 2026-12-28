@@ -12,9 +12,9 @@ import { esc, icon } from './ui.js';
 const TABS = [['resumen', 'Resumen'], ['jugadores', 'Jugadores'], ['campo', 'Campo'], ['acciones', 'Acciones']];
 const MAPS = {
   shot: ['Tiros', (e) => ACTIONS[e.type].shot],
-  foul: ['Exclusiones y penaltis', (e) => ACTIONS[e.type].rel],
-  loss: ['Pérdidas', (e) => e.type === 'loss'],
-  steal: ['Recuperaciones', (e) => e.type === 'steal'],
+  foul: ['Expulsiones y penaltis hechos', (e) => ACTIONS[e.type].rel === 'won'],
+  loss: ['Balones perdidos', (e) => e.type === 'loss'],
+  steal: ['Balones robados', (e) => e.type === 'steal'],
 };
 
 export function statsView(m, { render, go }) {
@@ -39,11 +39,11 @@ export function statsView(m, { render, go }) {
       ['Acierto en el tiro', pct(a.goals, a.shots), pct(b.goals, b.shots), a.shots ? a.goals / a.shots : 0, b.shots ? b.goals / b.shots : 0, 1],
       ['Paradas', saves[0], saves[1]],
       ['Acierto del portero', pct(saves[0], received[0]), pct(saves[1], received[1]), received[0] ? saves[0] / received[0] : 0, received[1] ? saves[1] / received[1] : 0, 1],
-      ['Tiros al palo', a.post, b.post], ['Tiros fuera', a.out, b.out],
+      ['Tiros al palo', a.post, b.post], ['Tiros fuera', a.out, b.out], ['Tiros bloqueados al rival', a.blocks, b.blocks],
       ['Goles de penalti', `${a.penGoals}/${a.penShots}`, `${b.penGoals}/${b.penShots}`, a.penGoals, b.penGoals],
-      ['Exclusiones de 20 s', a.excl, b.excl], ['Penaltis cometidos', a.penFoul, b.penFoul],
+      ['Expulsiones de 20 s', a.excl, b.excl], ['Penaltis hechos', a.penFoul, b.penFoul],
       ['Exp. definitivas', a.definitive, b.definitive],
-      ['Recuperaciones', a.steal, b.steal], ['Pérdidas', a.loss, b.loss],
+      ['Balones robados', a.steal, b.steal], ['Balones perdidos', a.loss, b.loss],
     ];
     const bar = (v, max, side) => `<span class="bar-t ${side}"><i class="${side}" style="width:${max ? Math.round((100 * v) / max) : 0}%"></i></span>`;
     return `<section class="card"><h2>Goles por parte</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th>${Array.from({ length: m.periods }, (_, i) => `<th>${i + 1}ª</th>`).join('')}<th>Total</th></tr></thead>
@@ -56,17 +56,18 @@ export function statsView(m, { render, go }) {
   function playersTab(st) {
     const cols = [
       ['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => pct(s.goals, s.shots)], ['Penaltis', (s) => (s.penShots ? `${s.penGoals}/${s.penShots}` : 0)],
-      ['Parados', (s) => s.saved], ['Palo', (s) => s.post], ['Fuera', (s) => s.out],
-      ['Excl.', (s) => s.excl], ['Excl. provoc.', (s) => s.exclWon], ['Pen. hechos', (s) => s.penFoul], ['Pen. provoc.', (s) => s.penWon],
-      ['Recup.', (s) => s.steal], ['Pérd.', (s) => s.loss], ['Amar.', (s) => s.yellow], ['Rojas', (s) => s.red], ['Def.', (s) => s.definitive],
+      ['Se lo paran', (s) => s.saved], ['Se lo bloquean', (s) => s.blocked], ['Al palo', (s) => s.post], ['Fuera', (s) => s.out],
+      ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss],
+      ['Roba balón', (s) => s.steal, 'first'], ['Bloquea', (s) => s.blocks], ['Expulsado', (s) => s.excl], ['Hace penalti', (s) => s.penFoul],
+      ['Exp. definitiva', (s) => s.definitive, 'first'], ['Amarilla', (s) => s.yellow], ['Roja', (s) => s.red],
     ];
-    const line = (head, s) => `<tr><th>${head}</th>${cols.map(([, f]) => { const v = f(s); return `<td class="${v === 0 || v === '–' ? 'z' : ''}">${v}</td>`; }).join('')}</tr>`;
+    const line = (head, s) => `<tr><th>${head}</th>${cols.map(([, f, first = '']) => { const v = f(s); return `<td class="${first} ${v === 0 || v === '–' ? 'z' : ''}">${v}</td>`; }).join('')}</tr>`;
     const list = playerOrder(m, team).filter((p) => p.name || hasActivity(st.players[team].get(p.id)));
     const ks = [...st.keepers[team]];
     return `${teamPick()}
       ${ks.length ? `<section class="card"><h2>Porteros</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th><th>Paradas</th><th>Goles recibidos</th><th>Acierto</th><th>Penaltis parados</th></tr></thead><tbody>
         ${ks.map(([id, k]) => `<tr><th>${cap(team, findPlayer(m, team, id).cap, true)}${esc(findPlayer(m, team, id).name)}</th><td>${k.saves}</td><td>${k.conceded}</td><td><b>${pct(k.saves, k.saves + k.conceded)}</b></td><td>${k.penSaves}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-      <section class="card"><h2>Jugadores</h2>${list.length || hasActivity(st.unknown[team]) ? `<div class="scroll-x" data-scroll="players"><table class="tb sticky"><thead><tr><th></th>${cols.map(([l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
+      <section class="card"><h2>Jugadores</h2>${list.length || hasActivity(st.unknown[team]) ? `<div class="scroll-x" data-scroll="players"><table class="tb sticky"><thead><tr class="groups-h"><th></th><th colspan="11">Ataque</th><th colspan="4" class="first">Defensa</th><th colspan="3" class="first">Sanciones</th></tr><tr><th></th>${cols.map(([l, , first = '']) => `<th class="${first}">${l}</th>`).join('')}</tr></thead><tbody>
         ${list.map((p) => line(`${capOf(m, team, p.id)}${esc(p.name)}`, st.players[team].get(p.id))).join('')}
         ${hasActivity(st.unknown[team]) ? line(`${cap(team, '?')}Sin número`, st.unknown[team]) : ''}
         ${line('Total', st.teams[team])}</tbody></table></div>` : '<p class="hint">Aún no hay acciones de este equipo.</p>'}
@@ -85,9 +86,9 @@ export function statsView(m, { render, go }) {
         <select name="player" aria-label="Jugador"><option value="">Todos los jugadores</option>${playerOrder(m, team).filter((p) => p.name || m.events.some((e) => e.team === team && e.player === p.id)).map((p) => `<option value="${p.id}" ${p.id === player ? 'selected' : ''}>${esc(playerLabel(m, team, p.id))}</option>`).join('')}</select>
         <select name="map" aria-label="Qué mostrar">${Object.entries(MAPS).map(([k, [l]]) => `<option value="${k}" ${k === map ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${shots ? `<div class="seg" role="group" aria-label="Forma de verlo"><button type="button" data-act="zones" data-v="" aria-pressed="${!zones}">Puntos</button><button type="button" data-act="zones" data-v="1" aria-pressed="${zones}">Zonas</button></div>` : ''}</div>
-      <section class="card map">${shots ? `<p class="lead"><b>${goals}</b> goles de <b>${mine.length}</b> tiros (${pct(goals, mine.length)})</p>` : `<p class="lead"><b>${mine.length}</b> en total</p>`}
+      <section class="card map">${shots ? `<p class="lead"><b>${goals}</b> ${goals === 1 ? 'gol' : 'goles'} de <b>${mine.length}</b> ${mine.length === 1 ? 'tiro' : 'tiros'} (${pct(goals, mine.length)})</p>` : `<p class="lead"><b>${mine.length}</b> en total</p>`}
         ${shots ? halfPool({ shots: placed, zones: zones ? shotZones(placed) : null, label }) : pool({ names, events: placed, label })}
-        ${shots && !zones ? `<div class="legend">${key('goal', 'Gol')}${key('save', 'Parado')}${key('post', 'Palo')}${key('out', 'Fuera')}</div>` : ''}
+        ${shots && !zones ? `<div class="legend">${key('goal', 'Gol')}${key('save', 'Parado')}${key('block', 'Bloqueado')}${key('post', 'Palo')}${key('out', 'Fuera')}</div>` : ''}
         ${chosen && !(shots && zones) ? `<p class="picked">${esc(eventText(m, chosen))} <button type="button" class="link" data-act="edit" data-id="${chosen.id}">Editar</button></p>` : ''}
         <p class="hint">${zones && shots ? 'Goles y tiros por zona, dentro y fuera de los 6 metros. ' : placed.length ? 'Toca una marca para ver la jugada. ' : ''}${mine.length - placed.length ? `${mine.length - placed.length} sin sitio marcado${shots ? ' (los penaltis no lo piden)' : ''}.` : ''}</p></section>`;
   }

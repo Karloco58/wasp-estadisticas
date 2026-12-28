@@ -1,6 +1,6 @@
 // Pantalla de toma de datos: gorro → acción → (si quieres) sitio y quién la provoca.
 import {
-  ACTIONS, MAIN_ACTIONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod,
+  ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod,
   keeperAt, remaining, score, sortedEvents, startClock, stopClock, teamName,
 } from './model.js';
 import { saveMatch } from './store.js';
@@ -11,13 +11,15 @@ import { esc, icon, sheet, toast } from './ui.js';
 
 export function liveView(m, { render, go }) {
   let sel = null; // { team, player, period, t }: gorro tocado y el momento en que se tocó
-  let pending = null; // { ev, pos, who }: acción ya guardada a la que le faltan detalles
-  let more = false;
+  // Acción ya guardada a la que le faltan detalles: { ev, pos, who, field, title, name }.
+  // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player' o 'rel').
+  let pending = null;
+  let step = null; // 'shot', 'pen' o 'more': segunda pantalla de acciones
   let timer;
   let wake = null;
 
   const commit = () => { saveMatch(m); render(); };
-  const reset = () => { sel = null; pending = null; more = false; };
+  const reset = () => { sel = null; pending = null; step = null; };
   const tracked = (team) => m.only === null || m.only === team;
 
   /* ----- Dibujo ----- */
@@ -42,34 +44,44 @@ export function liveView(m, { render, go }) {
       <div class="grid">${grid}</div></section>`;
   }
 
-  function actionButton(type, extra = '') {
-    const a = ACTIONS[type];
-    return `<button type="button" class="act ${a.tone} ${extra}" data-act="action" data-type="${type}" aria-label="${esc(a.label)}">${icon(a.icon)}<span>${esc(a.short || a.label)}</span></button>`;
+  const actionButton = (b) => `<button type="button" class="act ${b.tone || ''} ${b.wide ? 'wide' : ''}" ${b.step ? `data-act="step" data-step="${b.step}"` : `data-act="action" data-type="${b.type}" data-mirror="${b.mirror ? 1 : ''}"`} aria-label="${esc(b.full || b.label)}">${icon(b.icon)}<span>${esc(b.label)}</span></button>`;
+
+  /** Qué gorro falta por tocar, dicho con palabras. */
+  function askWho({ ev, field }) {
+    if (field === 'rel') return ACTIONS[ev.type].rel === 'block' ? 'el gorro de quien lo bloquea' : 'el gorro de quien la provoca';
+    if (ACTIONS[ev.type].shot) return 'el gorro de quien tira';
+    return ev.type === 'excl' ? 'el gorro del expulsado' : 'el gorro de quien hace el penalti';
   }
 
   function centre() {
     if (pending) {
-      const { ev, pos, who } = pending;
-      const a = ACTIONS[ev.type];
+      const { pos, who, title, name } = pending;
       const ask = [];
       if (pos) ask.push('el sitio');
-      if (who !== null) ask.push(a.shot ? 'el gorro de quien tira' : 'el gorro de quien la provoca');
+      if (who !== null) ask.push(askWho(pending));
       const text = ask.join(' y ');
-      const whoCap = ev.player || !a.shot ? `${playerLabel(m, ev.team, ev.player)}` : teamName(m, ev.team);
-      return `<section class="centre pend"><div class="msg"><p><b>${esc(a.short || a.label)}</b> ${esc(whoCap)}<br><span>Apuntado. Toca ${text}.</span></p>
+      return `<section class="centre pend"><div class="msg"><p><b>${esc(title)}</b> ${esc(name)}<br><span>Apuntado. Toca ${text}.</span></p>
         <button type="button" class="primary" data-act="done">${pos || who !== null ? 'Saltar' : 'Listo'}</button></div>
         ${pos ? pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, act: 'pos' })
           : `<div class="arrow ${who === 0 ? 'left' : 'right'}">${icon('arrow-left')}</div>`}</section>`;
     }
     if (sel) {
       const isKeeper = sel.player && keeperAt(m, sel.team, m.period, remaining(m)) === sel.player;
-      const list = more ? MORE_ACTIONS : MAIN_ACTIONS;
-      return `<section class="centre"><div class="msg"><p><b>${esc(teamName(m, sel.team))}</b> ${esc(playerLabel(m, sel.team, sel.player))} <span>${sel.period}ª ${fmtTime(sel.t)}</span></p>
-        <button type="button" class="ghost sq" data-act="cancel" aria-label="Quitar selección">${icon('x')}</button></div>
-        <div class="acts">${isKeeper && !more ? `<button type="button" class="act shot wide" data-act="keepersave">${icon('hand-palm')}<span>Parada</span></button>` : ''}
-        ${list.map((t) => actionButton(t)).join('')}
-        ${more && sel.player && !isKeeper ? `<button type="button" class="act play" data-act="keeper">${icon('shield-check')}<span>Es el portero</span></button>` : ''}
-        <button type="button" class="act more" data-act="more">${icon(more ? 'arrow-left' : 'dots-three')}<span>${more ? 'Volver' : 'Más'}</span></button></div></section>`;
+      const buttons = (list) => list.map(actionButton).join('');
+      const titles = { shot: 'Tiro', pen: 'Tira penalti', more: 'Más acciones' };
+      let body;
+      if (step === 'more') {
+        body = `<div class="acts">${buttons(MORE_ACTIONS.map((type) => ({ type, label: ACTIONS[type].short || ACTIONS[type].label, full: ACTIONS[type].label, icon: ACTIONS[type].icon, tone: ACTIONS[type].tone })))}
+          ${sel.player && !isKeeper ? `<button type="button" class="act play" data-act="keeper">${icon('shield-check')}<span>Es el portero</span></button>` : ''}</div>`;
+      } else if (step) {
+        body = `<div class="acts attack result">${buttons(BUTTONS[step])}</div>`;
+      } else {
+        body = `<div class="groups"><div class="group attack"><h3>Ataque</h3><div class="acts">${buttons(BUTTONS.attack)}</div></div>
+          <div class="group defence"><h3>Defensa</h3><div class="acts">${buttons(BUTTONS.defence)}${isKeeper ? buttons(BUTTONS.keeper) : ''}</div></div></div>`;
+      }
+      return `<section class="centre"><div class="msg"><p><b>${step ? titles[step] : esc(teamName(m, sel.team))}</b> ${esc(playerLabel(m, sel.team, sel.player))} <span>${sel.period}ª ${fmtTime(sel.t)}</span></p>
+        <div class="tools">${step ? `<button type="button" class="ghost" data-act="step" data-step="">${icon('arrow-left')}Volver</button>` : '<button type="button" class="ghost" data-act="step" data-step="more">Más</button>'}
+        <button type="button" class="ghost sq" data-act="cancel" aria-label="Quitar selección">${icon('x')}</button></div></div>${body}</section>`;
     }
     const list = sortedEvents(m).reverse();
     return `<section class="centre"><div class="msg"><p><b>Toca un gorro</b> <span>y después la acción</span></p></div>
@@ -102,21 +114,26 @@ export function liveView(m, { render, go }) {
 
   /* ----- Toques ----- */
 
-  function record(type, team, player, moment) {
+  function record(type, mirror, title) {
+    const { team, player, period, t } = sel;
     const a = ACTIONS[type];
-    const before = player && a.personal ? capStatus(m, team, player).fouls : 0;
-    const ev = addEvent(m, { type, team, player, ...moment });
-    const saveByKeeper = a.shot && !player && moment.byKeeper;
-    delete ev.byKeeper;
-    let who = null;
-    if (a.rel && tracked(1 - team)) who = 1 - team;
-    if (saveByKeeper && tracked(team)) who = team;
+    const ev = mirror
+      ? addEvent(m, { type, team: 1 - team, player: null, rel: a.rel ? player : null, period, t })
+      : addEvent(m, { type, team, player, period, t });
+    const field = mirror ? 'player' : 'rel';
+    const who = (mirror || a.rel) && tracked(1 - team) ? 1 - team : null;
+    const name = playerLabel(m, team, player);
     reset();
     const pos = Boolean(m.field && a.pos);
-    if (pos || who !== null) pending = { ev, pos, who };
+    if (pos || who !== null) pending = { ev, pos, who, field, title, name };
     navigator.vibrate?.(15);
     commit();
-    if (before === 2) toast(`${teamName(m, team)}, ${playerLabel(m, team, player)}: tercera falta personal`);
+    warnThirdFoul(ev);
+  }
+  function warnThirdFoul(ev) {
+    if (ev.player && ACTIONS[ev.type].personal && capStatus(m, ev.team, ev.player).fouls === 3) {
+      toast(`${teamName(m, ev.team)}, ${playerLabel(m, ev.team, ev.player)}: tercera falta personal`);
+    }
   }
   function closeIfComplete() {
     if (pending && !pending.pos && pending.who === null) pending = null;
@@ -167,22 +184,25 @@ export function liveView(m, { render, go }) {
       const team = Number(el.dataset.team);
       const player = el.dataset.id || null;
       if (pending?.who === team) {
-        if (ACTIONS[pending.ev.type].shot) pending.ev.player = player;
-        else pending.ev.rel = player;
+        const { ev, field } = pending;
+        ev[field] = player;
         pending.who = null;
         closeIfComplete();
+        if (field === 'player') warnThirdFoul(ev);
         return;
       }
       pending = null;
-      more = false;
+      step = null;
       sel = sel && sel.team === team && sel.player === player ? null : { team, player, period: m.period, t: Math.ceil(remaining(m)) };
       render();
     },
     cancel: () => { reset(); render(); },
-    more: () => { more = !more; render(); },
-    action: (el) => record(el.dataset.type, sel.team, sel.player, { period: sel.period, t: sel.t }),
-    // «Parada» desde el portero: es un tiro del rival y falta saber quién lo hizo.
-    keepersave: () => record('save', 1 - sel.team, null, { period: sel.period, t: sel.t, byKeeper: true }),
+    step: (el) => { step = el.dataset.step || null; render(); },
+    action: (el) => {
+      const mirror = Boolean(el.dataset.mirror);
+      const a = ACTIONS[el.dataset.type];
+      record(el.dataset.type, mirror, mirror ? el.textContent.trim() : a.short || a.label);
+    },
     keeper: () => {
       const { team, player, period, t } = sel;
       changeKeeper(m, team, player, period, t);

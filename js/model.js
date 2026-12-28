@@ -1,34 +1,70 @@
 // Reglas y cálculos del partido. Sin pantalla: se puede probar con `node --test`.
 
 export const FORMAT = 'wasp-estadisticas';
-export const VERSION = 1;
+// 2: añade los tiros bloqueados. Una app anterior avisa de que hay que actualizarla.
+export const VERSION = 2;
 export const MAX_CAPS = 15;
 export const POOL = { length: 25, width: 20 };
 
-// `code` es el número del acta arbitral. `rel` dice quién es el segundo protagonista
-// (siempre del equipo contrario). `pos` indica si tiene sentido marcar el sitio.
+// `code` es el número del acta arbitral. `rel` dice qué hace el segundo protagonista, siempre
+// del equipo contrario: 'won' (la provoca) o 'block' (lo bloquea). `pos` indica si tiene
+// sentido marcar el sitio.
 export const ACTIONS = {
   goal: { code: 1, label: 'Gol', icon: 'volleyball', shot: 'goal', pos: true, tone: 'goal' },
-  save: { label: 'Tiro parado', short: 'Parado', icon: 'hand-palm', shot: 'save', pos: true, tone: 'shot' },
-  out: { label: 'Tiro fuera', short: 'Fuera', icon: 'arrow-up-right', shot: 'out', pos: true, tone: 'shot' },
-  post: { label: 'Tiro al palo', short: 'Palo', icon: 'square-half', shot: 'post', pos: true, tone: 'shot' },
+  save: { label: 'Tiro parado', icon: 'hand-palm', shot: 'save', pos: true, tone: 'shot' },
+  out: { label: 'Tiro fuera', icon: 'arrow-up-right', shot: 'out', pos: true, tone: 'shot' },
+  post: { label: 'Tiro al palo', icon: 'square-half', shot: 'post', pos: true, tone: 'shot' },
+  block: { label: 'Tiro bloqueado', icon: 'shield-check', shot: 'block', rel: 'block', pos: true, tone: 'shot' },
   penGoal: { code: 6, label: 'Gol de penalti', short: 'Gol penalti', icon: 'volleyball', shot: 'goal', penalty: true, tone: 'goal' },
-  penSave: { code: 13, label: 'Penalti parado', short: 'Pen. parado', icon: 'hand-palm', shot: 'save', penalty: true, tone: 'shot' },
-  penMiss: { code: 13, label: 'Penalti fallado', short: 'Pen. fallado', icon: 'x', shot: 'out', penalty: true, tone: 'shot' },
-  excl: { code: 2, label: 'Exclusión 20 s', short: 'Exclusión', icon: 'timer', rel: true, pos: true, personal: true, tone: 'foul' },
-  penFoul: { code: 3, label: 'Falta de penalti', short: 'Hace penalti', icon: 'warning', rel: true, pos: true, personal: true, tone: 'foul' },
-  loss: { label: 'Pérdida', icon: 'arrow-down-right', pos: true, tone: 'play' },
-  steal: { label: 'Recuperación', short: 'Recupera', icon: 'hand-grabbing', pos: true, tone: 'play' },
-  defDisc: { code: 4, label: 'Exp. definitiva con sustitución disciplinaria', short: 'Def. disciplinaria', icon: 'user-minus', rel: true, pos: true, out: true, tone: 'foul' },
-  defNoSub: { code: 5, label: 'Exp. definitiva sin sustitución', short: 'Def. sin sustit.', icon: 'prohibit', rel: true, pos: true, out: true, tone: 'foul' },
-  defSub: { code: 7, label: 'Exp. definitiva con sustitución no disciplinaria', short: 'Def. no discipl.', icon: 'swap', rel: true, pos: true, out: true, tone: 'foul' },
-  brutal: { code: 11, label: 'Expulsión por agresión', short: 'Agresión', icon: 'hand-fist', rel: true, pos: true, out: true, tone: 'foul' },
+  penSave: { code: 13, label: 'Penalti parado', short: 'Penalti parado', icon: 'hand-palm', shot: 'save', penalty: true, tone: 'shot' },
+  penMiss: { code: 13, label: 'Penalti fallado', short: 'Penalti fallado', icon: 'x', shot: 'out', penalty: true, tone: 'shot' },
+  excl: { code: 2, label: 'Expulsión 20 s', short: 'Expulsado', icon: 'timer', rel: 'won', pos: true, personal: true, tone: 'foul' },
+  penFoul: { code: 3, label: 'Falta de penalti', short: 'Hace penalti', icon: 'warning', rel: 'won', pos: true, personal: true, tone: 'foul' },
+  loss: { label: 'Pierde balón', icon: 'arrow-down-right', pos: true, tone: 'play' },
+  steal: { label: 'Roba balón', icon: 'hand-grabbing', pos: true, tone: 'play' },
+  defDisc: { code: 4, label: 'Exp. definitiva con sustitución disciplinaria', short: 'Def. disciplinaria', icon: 'user-minus', rel: 'won', pos: true, out: true, tone: 'foul' },
+  defNoSub: { code: 5, label: 'Exp. definitiva sin sustitución', short: 'Def. sin sustit.', icon: 'prohibit', rel: 'won', pos: true, out: true, tone: 'foul' },
+  defSub: { code: 7, label: 'Exp. definitiva con sustitución no disciplinaria', short: 'Def. no discipl.', icon: 'swap', rel: 'won', pos: true, out: true, tone: 'foul' },
+  brutal: { code: 11, label: 'Expulsión por agresión', short: 'Agresión', icon: 'hand-fist', rel: 'won', pos: true, out: true, tone: 'foul' },
   yellow: { code: 9, label: 'Tarjeta amarilla', short: 'Amarilla', icon: 'cards', tone: 'yellow' },
   red: { code: 10, label: 'Tarjeta roja', short: 'Roja', icon: 'cards', out: true, tone: 'red' },
   timeout: { code: 8, label: 'Tiempo muerto', short: 'T. muerto', icon: 'clock', team: true, tone: 'play' },
   other: { code: 12, label: 'Otros', icon: 'note-pencil', tone: 'play' },
 };
-export const MAIN_ACTIONS = ['goal', 'save', 'out', 'post', 'excl', 'penFoul', 'loss', 'steal', 'penGoal', 'penSave', 'penMiss'];
+
+// Botones de la toma de datos. `mirror`: la acción guardada es del rival y el jugador tocado es
+// el segundo protagonista (quien provoca, bloquea o para); falta saber qué rival la hizo.
+export const BUTTONS = {
+  attack: [
+    { step: 'shot', label: 'Tiro', icon: 'volleyball', wide: true },
+    { step: 'pen', label: 'Tira penalti', icon: 'crosshair-simple' },
+    { type: 'loss', label: 'Pierde balón', icon: 'arrow-down-right' },
+    { type: 'excl', mirror: true, label: 'Provoca expulsión', icon: 'timer' },
+    { type: 'penFoul', mirror: true, label: 'Provoca penalti', icon: 'warning' },
+  ],
+  defence: [
+    { type: 'steal', label: 'Roba balón', icon: 'hand-grabbing' },
+    { type: 'block', mirror: true, label: 'Bloquea tiro', icon: 'shield-check' },
+    { type: 'excl', label: 'Expulsado', icon: 'timer' },
+    { type: 'penFoul', label: 'Hace penalti', icon: 'warning' },
+  ],
+  keeper: [
+    { type: 'save', mirror: true, label: 'Parada', icon: 'hand-palm' },
+    { type: 'penSave', mirror: true, label: 'Para penalti', icon: 'hand-palm' },
+  ],
+  shot: [
+    { type: 'goal', label: 'Gol', icon: 'volleyball', wide: true },
+    { type: 'save', label: 'Lo para el portero', icon: 'hand-palm' },
+    { type: 'block', label: 'Se lo bloquean', icon: 'shield-check' },
+    { type: 'post', label: 'Al palo', icon: 'square-half' },
+    { type: 'out', label: 'Fuera', icon: 'arrow-up-right' },
+  ],
+  pen: [
+    { type: 'penGoal', label: 'Gol', icon: 'volleyball', wide: true },
+    { type: 'penSave', label: 'Lo para el portero', icon: 'hand-palm' },
+    { type: 'penMiss', label: 'Lo falla', icon: 'x' },
+  ],
+};
 export const MORE_ACTIONS = ['defDisc', 'defNoSub', 'defSub', 'brutal', 'yellow', 'red', 'timeout', 'other'];
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -158,9 +194,9 @@ export function attackPos(ev, team = ev.team) {
 /* ---------- Estadísticas ---------- */
 
 const EMPTY = () => ({
-  goals: 0, shots: 0, saved: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
+  goals: 0, shots: 0, saved: 0, blocked: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
   excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
-  loss: 0, steal: 0, timeout: 0, other: 0,
+  loss: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
 });
 
 function countOwn(s, type) {
@@ -170,6 +206,7 @@ function countOwn(s, type) {
     if (a.penalty) s.penShots++;
     if (a.shot === 'goal') { s.goals++; if (a.penalty) s.penGoals++; }
     if (a.shot === 'save') s.saved++;
+    if (a.shot === 'block') s.blocked++;
     if (a.shot === 'post') s.post++;
     if (a.shot === 'out') s.out++;
   } else if (type === 'red') s.red++;
@@ -177,7 +214,8 @@ function countOwn(s, type) {
   else s[type]++;
 }
 function countWon(s, type) {
-  if (type === 'penFoul') s.penWon++;
+  if (ACTIONS[type].rel === 'block') s.blocks++;
+  else if (type === 'penFoul') s.penWon++;
   else s.exclWon++;
 }
 

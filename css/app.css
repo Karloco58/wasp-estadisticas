@@ -87,16 +87,21 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 
 .centre { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; font-size: .85rem; line-height: 1.3; padding-left: 4px; }
-.msg span { color: var(--sky); }
+.msg p span { color: var(--sky); }
 .acts { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; }
 .act { min-height: 0; flex-direction: column; gap: 2px; padding: 2px; font-size: clamp(.68rem, 1.9vmin, 1rem); line-height: 1.15; text-align: center; border-left: 5px solid var(--edge); }
 .act .ico { width: 1.7em; height: 1.7em; }
-.act.goal { background: var(--yellow); color: var(--black); border-color: var(--yellow); }
-.act.shot { background: #0059a5; border-color: var(--sky); }
+.groups { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.group { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 4px; }
+.group h3 { margin: 0; font-size: .74rem; line-height: 20px; text-align: center; text-transform: uppercase; letter-spacing: .08em; color: var(--black); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.group.attack h3 { background: var(--yellow); } .group.defence h3 { background: var(--sky); }
+.group .acts, .acts.result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.attack .act { background: #0059a5; border-color: var(--yellow); }
+.attack .act.wide { background: var(--yellow); color: var(--black); }
+.defence .act { border-color: var(--sky); }
 .act.foul { background: #4a1420; border-color: var(--red); }
 .act.yellow { background: var(--panel-2); color: var(--white); border-color: var(--yellow); }
 .act.red { border-color: var(--red); }
-.act.more { background: transparent; border: 1px solid var(--edge); }
 .act.wide { grid-column: 1 / -1; flex-direction: row; gap: 10px; font-size: 1rem; }
 .pend .pool { flex: 1; min-height: 0; width: 100%; cursor: crosshair; touch-action: manipulation; }
 .arrow { flex: 1; display: grid; place-items: center; color: var(--sky); }
@@ -128,6 +133,7 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 .mk * { stroke-width: .24; vector-effect: none; }
 .mk.goal * { fill: var(--yellow); stroke: var(--black); stroke-width: .16; }
 .mk.save * { fill: var(--water); stroke: var(--sky); }
+.mk.block * { fill: var(--panel-2); stroke: var(--white); }
 .mk.post * { fill: var(--white); stroke: var(--black); stroke-width: .16; }
 .mk.out * { fill: none; stroke: #ff8a8c; stroke-width: .32; }
 .mk.foul * { fill: var(--red); stroke: var(--white); stroke-width: .14; }
@@ -174,6 +180,8 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 .tb th, .tb td { padding: 7px 10px; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--panel-2); }
 .tb thead th { color: var(--mute); font-weight: 400; font-size: .76rem; }
 .tb tbody th { text-align: left; } .tb tbody th .cap { margin-right: 8px; font-size: .85em; }
+.tb .first { border-left: 1px solid var(--edge); }
+.tb .groups-h th { color: var(--white); font-weight: 600; padding: 2px 10px; }
 .tb .z { color: #6f8ca4; }
 .tb.sticky th:first-child { position: sticky; left: 0; background: var(--panel); }
 .tb.sticky tbody tr:last-child > * { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--edge); }
@@ -220,7 +228,7 @@ label.check, .form label.check { display: flex; align-items: center; gap: 10px; 
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 #toast.on button { pointer-events: auto; }
 /* Tomando datos, el aviso sale sobre el marcador para no tapar gorros ni acciones */
-body:has(.live) #toast { top: calc(2px + env(safe-area-inset-top)); bottom: auto; left: calc(60px + env(safe-area-inset-left)); transform: none; max-width: min(48vw, 560px); min-height: 48px; line-height: 1.2; font-size: .8rem; }
+body:has(.live) #toast { top: calc(2px + env(safe-area-inset-top)); bottom: auto; left: calc(60px + env(safe-area-inset-left)); transform: none; max-width: min(40vw, 560px); min-height: 48px; line-height: 1.2; font-size: .8rem; }
 #toast button { background: none; color: #0059a5; text-decoration: underline; padding: 0 4px; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 

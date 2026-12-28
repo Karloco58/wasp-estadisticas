@@ -21,6 +21,7 @@ export function mark(type, x, y, r = 0.62) {
     goal: `<circle cx="${x}" cy="${y}" r="${r}"/>`,
     save: `<circle cx="${x}" cy="${y}" r="${r * 0.85}"/>`,
     out: `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}"/>`,
+    block: `<path d="M${x} ${y - r * 1.15}L${x + r * 1.15} ${y}L${x} ${y + r * 1.15}L${x - r * 1.15} ${y}Z"/>`,
     post: `<rect x="${x - r * 0.8}" y="${y - r * 0.8}" width="${r * 1.6}" height="${r * 1.6}"/>`,
     foul: `<path d="M${x} ${y - r * 1.1}L${x + r * 1.1} ${y + r * 0.8}H${x - r * 1.1}Z"/>`,
     loss: `<path d="M${x - r} ${y - r * 0.5}L${x} ${y + r * 0.6}L${x + r} ${y - r * 0.5}"/>`,

@@ -24,7 +24,7 @@ export function editEvent(m, ev, done) {
         <label>Acción<select name="type">${Object.entries(ACTIONS).map(([k, v]) => opt(k, v.code ? `${v.label} (${v.code})` : v.label, k === d.type)).join('')}</select></label>
         <label>Equipo<select name="team">${[0, 1].map((i) => opt(i, teamName(m, i), i === d.team)).join('')}</select></label>
         ${a.team ? '' : `<label>Jugador<select name="player">${playerOptions(m, d.team, d.player)}</select></label>`}
-        ${a.rel ? `<label>La provoca<select name="rel">${playerOptions(m, 1 - d.team, d.rel)}</select></label>` : ''}
+        ${a.rel ? `<label>${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'}<select name="rel">${playerOptions(m, 1 - d.team, d.rel)}</select></label>` : ''}
         <label>Parte<select name="period">${periodOptions(m, d.period)}</select></label>
         <label>Tiempo que quedaba<input name="time" inputmode="numeric" value="${esc(time)}" placeholder="7:35" autocomplete="off"></label>
         <label class="full">Nota<input name="note" value="${esc(d.note)}" maxlength="200" autocomplete="off"></label>

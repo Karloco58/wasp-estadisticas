@@ -19,7 +19,7 @@ export function eventText(m, ev) {
   const a = ACTIONS[ev.type];
   const who = a.team ? teamName(m, ev.team) : `${teamName(m, ev.team)}, ${playerLabel(m, ev.team, ev.player)}`;
   let text = `${ev.period}ª ${fmtTime(ev.t)} · ${a.label} · ${who}`;
-  if (a.rel && ev.rel) text += `. La provoca ${playerLabel(m, 1 - ev.team, ev.rel)}`;
+  if (a.rel && ev.rel) text += `. ${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'} ${playerLabel(m, 1 - ev.team, ev.rel)}`;
   if (a.shot === 'save') text += `. Portero: ${playerLabel(m, 1 - ev.team, keeperOf(m, ev))}`;
   return text;
 }
@@ -27,7 +27,7 @@ export function eventText(m, ev) {
 export function eventRow(m, ev) {
   const a = ACTIONS[ev.type];
   let extra = '';
-  if (a.rel && ev.rel) extra = `<small>provoca</small>${capOf(m, 1 - ev.team, ev.rel, ev)}`;
+  if (a.rel && ev.rel) extra = `<small>${a.rel === 'block' ? 'bloquea' : 'provoca'}</small>${capOf(m, 1 - ev.team, ev.rel, ev)}`;
   else if (a.shot === 'save') extra = `<small>para</small>${capOf(m, 1 - ev.team, keeperOf(m, ev), ev)}`;
   return `<li><button type="button" class="ev ${a.tone}" data-act="edit" data-id="${ev.id}" aria-label="Editar: ${esc(eventText(m, ev))}">
     <span class="ev-t">${ev.period}ª ${fmtTime(ev.t)}</span>
