@@ -7,9 +7,10 @@ import { statsView } from './stats.js';
 import { playerView, teamView } from './team.js';
 import { evolutionView, trainingStats, trainingView } from './coach.js';
 import { toast } from './ui.js';
+import { VERSION } from './version.js';
 
 const root = document.getElementById('app');
-const app = { installPrompt: null, updateReady: false, applyUpdate: () => {} };
+const app = { installPrompt: null, updateReady: false, applyUpdate: () => {}, checkUpdate: () => {} };
 let view = null;
 let open = null; // partido, equipo o entrenamiento que está en pantalla
 
@@ -86,6 +87,9 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 loadTheme();
+const SEEN = 'wasp:version';
+const isUpdated = (localStorage.getItem(SEEN) ?? (localStorage.getItem('wasp:demo') && 'anterior') ?? VERSION) !== VERSION;
+try { localStorage.setItem(SEEN, VERSION); } catch (err) { console.error(err); }
 seedDemo();
 route();
 
@@ -103,26 +107,22 @@ receive().catch((err) => { console.error(err); toast('No se ha podido abrir. Pru
 
 /* Actualización: con internet, la app se pone al día sola al abrirla. Solo recarga desde el inicio
    y sin ningún reloj en marcha; si pilla a alguien en un partido, espera a que vuelva al inicio. */
-const UPDATED = 'wasp:actualizada';
 function tryUpdate() {
   if (!app.updateReady || view.title !== 'Partidos' || document.querySelector('dialog[open]')) return;
   if (clockRunning()) render(); // queda el aviso con su botón
   else app.applyUpdate();
 }
 if ('serviceWorker' in navigator) {
+  const ready = (apply) => { app.updateReady = true; app.applyUpdate = apply; tryUpdate(); };
+  // Cuando entra la versión nueva, venga de aquí o de otra ventana, se recarga desde el inicio.
+  let had = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (had) ready(() => location.reload());
+    had = true; // la primera vez es la instalación, no una actualización
+  });
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = (worker) => {
-      if (!worker || !navigator.serviceWorker.controller) return;
-      app.updateReady = true;
-      app.applyUpdate = () => {
-        app.applyUpdate = () => {};
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          sessionStorage.setItem(UPDATED, '1');
-          location.reload();
-        }, { once: true });
-        worker.postMessage('actualizar');
-      };
-      tryUpdate();
+      if (worker && navigator.serviceWorker.controller) ready(() => worker.postMessage('actualizar'));
     };
     const follow = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
     offer(reg.waiting);
@@ -135,10 +135,17 @@ if ('serviceWorker' in navigator) {
       last = Date.now();
       reg.update().catch(() => {}); // sin internet se queda la versión guardada
     });
+    app.checkUpdate = async () => {
+      if (app.updateReady) { tryUpdate(); return; }
+      try {
+        await reg.update();
+        if (!reg.installing && !reg.waiting) toast('Tienes la última versión');
+        else toast('Hay una versión nueva. Se está descargando…');
+      } catch { toast('No se puede comprobar sin internet'); }
+    };
   }).catch((err) => console.error(err));
   window.addEventListener('hashchange', tryUpdate);
-  if (sessionStorage.getItem(UPDATED)) {
-    sessionStorage.removeItem(UPDATED);
-    toast('App actualizada a la última versión');
-  }
 }
+
+/* Aviso de que ha cambiado la versión, entre como entre: a veces el navegador la pone él solo al reabrir. */
+if (isUpdated) toast('App actualizada a la última versión', null, 6000);

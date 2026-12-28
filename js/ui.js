@@ -6,13 +6,13 @@ export const icon = (name) => `<svg class="ico" viewBox="0 0 256 256" aria-hidde
 
 let toastTimer;
 /** Aviso breve abajo. `action` = { label, run } añade un botón. */
-export function toast(text, action) {
+export function toast(text, action = null, ms = action ? 5000 : 2600) {
   const box = document.getElementById('toast');
   box.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
   box.classList.add('on');
   if (action) box.querySelector('button').onclick = () => { box.classList.remove('on'); action.run(); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove('on'), action ? 5000 : 2600);
+  toastTimer = setTimeout(() => box.classList.remove('on'), ms);
 }
 
 /**

@@ -7,6 +7,7 @@ import { day, groupName, keepersSheet, newTraining } from './coach.js';
 import { KINDS, groupOf, rateOf, tally } from './training.js';
 import { importFile, saveDamaged, shareBackup, shareMatch } from './share.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
+import { BUILT } from './version.js';
 
 let allTrainings = false;
 let tab = 'partidos'; // se recuerda al volver a la pantalla de inicio
@@ -106,7 +107,8 @@ export function homeView({ render, go, app }) {
         }).join('')}</ul>
         ${own ? '' : '<p class="hint">Este partido es un ejemplo inventado. Ábrelo para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
         <div class="backup">${own ? copy : ''}${demo ? '' : restore}</div>`
-        : `<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p><div class="backup">${restore}</div>`}</main></div>`;
+        : `<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p><div class="backup">${restore}</div>`}</main>
+      <footer class="version"><span>Versión del ${new Date(BUILT).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span><button type="button" class="link" data-act="check">Buscar actualización</button></footer></div>`;
   }
 
   function newMatch() {
@@ -181,6 +183,7 @@ export function homeView({ render, go, app }) {
     theme: () => { setTheme(getTheme() === 'light' ? 'dark' : 'light'); render(); },
     install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
     update: () => app.applyUpdate(),
+    check: () => app.checkUpdate(),
     new: newMatch,
     newteam: newTeam,
     newtraining: () => newTraining(go),
