@@ -4,6 +4,7 @@ import {
 } from './model.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { playerLabel } from './parts.js';
+import { RULES, actionLabel } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 const opt = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
@@ -21,7 +22,7 @@ export function editEvent(m, ev, done) {
     render: () => {
       const a = ACTIONS[d.type];
       return `<div class="form cols">
-        <label>Acción<select name="type">${Object.entries(ACTIONS).map(([k, v]) => opt(k, v.code ? `${v.label} (${v.code})` : v.label, k === d.type)).join('')}</select></label>
+        <label>Acción<select name="type">${Object.entries(ACTIONS).map(([k, v]) => opt(k, v.code ? `${actionLabel(m, k)} (${v.code})` : v.label, k === d.type)).join('')}</select></label>
         <label>Equipo<select name="team">${[0, 1].map((i) => opt(i, teamName(m, i), i === d.team)).join('')}</select></label>
         ${a.team ? '' : `<label>Jugador<select name="player">${playerOptions(m, d.team, d.player)}</select></label>`}
         ${a.rel ? `<label>${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'}<select name="rel">${playerOptions(m, 1 - d.team, d.rel)}</select></label>` : ''}
@@ -129,6 +130,7 @@ export function editSettings(m, done) {
     render: () => `<div class="form cols">
         ${[0, 1].map((i) => `<label>${i ? 'Equipo B (gorro azul)' : 'Equipo A (gorro blanco)'}<input name="name${i}" value="${esc(m.teams[i].name)}" placeholder="Equipo ${'AB'[i]}" maxlength="40" autocomplete="off"></label>`).join('')}
         <label>Apunto a<select name="only">${[0, 1].map((i) => opt(i, `Solo ${teamName(m, i)}`, m.only === i)).join('')}${opt('', 'Los dos equipos', m.only === null)}</select></label>
+        <label>Reglamento<select name="rules">${Object.entries(RULES).map(([k, r]) => opt(k, r.label, k === m.rules)).join('')}</select></label>
         <label>Fecha<input type="date" name="date" value="${isoDay(m.createdAt)}"></label>
         <label>Partes<input type="number" name="periods" min="1" max="8" value="${m.periods}"></label>
         <label>Minutos por parte<input type="number" name="minutes" min="1" max="99" value="${m.periodSeconds / 60}"></label></div>
@@ -139,6 +141,7 @@ export function editSettings(m, done) {
     change: (el) => {
       const n = Number(el.value);
       if (el.name === 'name0' || el.name === 'name1') m.teams[Number(el.name[4])].name = el.value.trim();
+      if (el.name === 'rules') m.rules = el.value;
       if (el.name === 'only') m.only = el.value === '' ? null : n;
       if (['field', 'goal', 'swapped'].includes(el.name)) m[el.name] = el.checked;
       if (el.name === 'date' && el.value) {

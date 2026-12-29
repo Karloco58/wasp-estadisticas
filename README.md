@@ -7,6 +7,7 @@ App web para tomar estadísticas de waterpolo amateur desde la grada. Se instala
 HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede servir la raíz del repositorio tal cual.
 
 - `js/model.js`: reglas, reloj, estadísticas y formato de los ficheros. No toca la pantalla.
+- `js/rules.js`: reglamento amateur o federado de cada partido y tanda de penaltis, sin pantalla. `js/shootout.js`: su pantalla.
 - `js/live.js`: toma de datos. `js/stats.js`: estadísticas. `js/roster.js`: nombres, gorros y porteros.
 - `js/share.js`: compartir, copias e importar. `js/summary.js`: imagen con el resumen del partido.
 - `js/squad.js`: equipos guardados y totales por persona. `js/team.js`: página del equipo y fichas.

@@ -6,6 +6,7 @@ import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
 import { day, groupName, keepersSheet, newTraining } from './coach.js';
 import { KINDS, groupOf, rateOf, tally } from './training.js';
 import { importFile, saveDamaged, shareBackup, shareMatch } from './share.js';
+import { RULES, shootoutText } from './rules.js';
 import { confirmSheet, esc, icon, sheet, toast } from './ui.js';
 import { BUILT } from './version.js';
 
@@ -91,7 +92,8 @@ export function homeView({ render, go, app }) {
     return `<div class="home"><header class="top"><span class="mark"><img src="img/avispa.png" alt=""></span><b>WASP</b><small>Waterpolo Amateur Spain</small>
         <button type="button" class="ghost" data-act="theme">${icon(night ? 'sun' : 'moon')}${night ? 'Modo claro' : 'Modo oscuro'}</button></header>
       <section class="hero"><div class="intro"><h1>Estadísticas de waterpolo</h1>
-          <div class="row"><button type="button" class="yellow big" data-act="new">${icon('plus')}Nuevo partido</button>
+          <div class="row"><button type="button" class="yellow big" data-act="new" data-v="amateur">${icon('plus')}Partido amateur</button>
+          <button type="button" class="yellow big" data-act="new" data-v="federado">${icon('plus')}Partido federado</button>
           <button type="button" class="ghost big" data-act="import">${icon('download-simple')}Importar</button></div>${install()}
           ${live ? `<button type="button" class="resume" data-act="open" data-id="${live.id}"><small>En juego, ${live.period}ª parte</small><span>${esc(teamName(live, 0))}</span><b>${score(live).join(' - ')}</b><span>${esc(teamName(live, 1))}</span><em>Seguir ${icon('caret-right')}</em></button>` : ''}
           <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden></div>
@@ -102,7 +104,7 @@ export function homeView({ render, go, app }) {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
             <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
-            <small>${m.id === DEMO_ID ? '<em class="tag">Partido demo</em>' : `${day(m.createdAt)} · `}${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
+            <small>${m.rules === 'federado' ? '<em class="tag fed">Federado</em>' : ''}${m.shootout.length ? `${shootoutText(m)} · ` : ''}${m.id === DEMO_ID ? '<em class="tag">Partido demo</em>' : `${day(m.createdAt)} · `}${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
             <button type="button" class="ghost sq" data-act="options" data-id="${m.id}" aria-label="Opciones de ${esc(teamName(m, 0))} - ${esc(teamName(m, 1))}">${icon('dots-three')}</button></li>`;
         }).join('')}</ul>
         ${own ? '' : '<p class="hint">Este partido es un ejemplo inventado. Ábrelo para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
@@ -111,7 +113,8 @@ export function homeView({ render, go, app }) {
       <footer class="version"><span>Versión del ${new Date(BUILT).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span><button type="button" class="link" data-act="check">Buscar actualización</button></footer></div>`;
   }
 
-  function newMatch() {
+  function newMatch(rules) {
+    const r = RULES[rules];
     const squads = listTeams();
     // El equipo del último partido propio sale ya elegido.
     const last = listMatches().find((m) => m.id !== DEMO_ID && m.only !== null);
@@ -120,13 +123,14 @@ export function homeView({ render, go, app }) {
     const name = (n, label, hidden = false) => `<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off" ${hidden ? 'hidden' : ''}>`;
     const known = squads.some((t) => t.id === mine);
     const s = sheet({
-      title: 'Nuevo partido',
+      title: `Nuevo partido ${r.label.toLowerCase()}`,
       render: () => `<form class="form cols" id="new">
           <label>Tu equipo${squadPick('mine', 'Tu equipo', mine)}${name('mine', 'Tu equipo', known)}</label>
           <label>Rival<span class="rival-squad" hidden>${squadPick('rival', 'Rival')}</span>${name('rival', 'Rival')}</label>
           <label>Vuestro gorro<select name="side"><option value="0">Blanco</option><option value="1">Azul</option></select></label>
-          <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="4" required></label>
-          <label>Minutos<input type="number" name="minutes" min="1" max="99" value="8" required></label></div>
+          <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="${r.periods}" required></label>
+          <label>Minutos<input type="number" name="minutes" min="1" max="99" value="${r.minutes}" required></label></div>
+          ${r.realTime ? '<p class="hint full">A tiempo real: el reloj se para solo al apuntar un gol, una expulsión, un penalti o un tiempo muerto. Tú lo arrancas cuando se reanuda. Si hay empate, tienes la tanda de penaltis.</p>' : ''}
           <details class="full"><summary>Más opciones</summary>
             <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
             <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
@@ -147,6 +151,7 @@ export function homeView({ render, go, app }) {
       const both = f.has('both');
       const order = side ? ['rival', 'mine'] : ['mine', 'rival'];
       const m = createMatch({
+        rules,
         names: order.map((n) => f.get(n)), periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
         only: both ? null : side, field: f.has('field'), goal: f.has('goal'),
       });
@@ -199,7 +204,7 @@ export function homeView({ render, go, app }) {
     install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
     update: () => app.applyUpdate(),
     check: () => app.checkUpdate(),
-    new: newMatch,
+    new: (el) => newMatch(el.dataset.v),
     newteam: newTeam,
     newtraining: () => newTraining(go),
     redodemo: () => { putDemoTrainings(); render(); toast('Demo de entrenamientos recuperada'); },

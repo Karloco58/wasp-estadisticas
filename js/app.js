@@ -3,6 +3,7 @@ import { changedElsewhere, clockRunning, discard, keyOf, loadMatch, loadTeam, lo
 import { homeView, openFile } from './home.js';
 import { liveView } from './live.js';
 import { rosterView } from './roster.js';
+import { shootoutView } from './shootout.js';
 import { statsView } from './stats.js';
 import { playerView, teamView } from './team.js';
 import { evolutionView, trainingStats, trainingView } from './coach.js';
@@ -47,6 +48,7 @@ function route() {
   else if (!m) view = homeView(ctx);
   else if (sub === 'datos') view = statsView(m, ctx);
   else if (sub === 'equipos') view = rosterView(m, ctx);
+  else if (sub === 'penaltis') view = shootoutView(m, ctx);
   else view = liveView(m, ctx);
   open = m || team || training;
   document.title = `${view.title} · WASP Estadísticas`;

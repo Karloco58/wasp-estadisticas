@@ -7,11 +7,12 @@ import { pairSheet, renamePerson } from './pair.js';
 import { cap, eventText } from './parts.js';
 import { MANY_SHOTS, fieldPanel, goalPanel, zonePick } from './pool.js';
 import { keeperTable, statsTable } from './tables.js';
+import { shootoutScore } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 const day = (ms, year = true) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
 const rival = ({ m, i }) => teamName(m, 1 - i);
-const result = ({ m, i }) => { const r = score(m); return `${r[i]}-${r[1 - i]}`; };
+const result = ({ m, i }) => { const r = score(m); const p = shootoutScore(m); return `${r[i]}-${r[1 - i]}${m.shootout.length ? ` (${p[i]}-${p[1 - i]} pen.)` : ''}`; };
 
 // Partidos que se han quitado del recuento, por equipo. Vale para el equipo y sus fichas.
 const excluded = new Map();

@@ -291,3 +291,31 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 /* El portero tiene siete botones de defensa: en pantallas bajas el texto manda sobre el dibujo. */
 @media (max-height: 325px), (max-height: 660px) and (orientation: portrait) { .group .acts { gap: 3px; } .gk-acts .defence .act .ico { display: none; } }
 #new > label { align-content: start; } #new details label.check { min-height: 44px; }
+/* Federado: reloj parado solo y tanda de penaltis */
+.core .play.halted { animation: halted .8s ease-in-out infinite alternate; } @keyframes halted { to { background: var(--gold); color: #1c1500; } }
+@media (prefers-reduced-motion: reduce) { .core .play.halted { animation: none; background: var(--gold); color: #1c1500; } }
+.tag.fed { background: var(--away); color: #fff; }
+.score .pens { display: block; font: 600 .82rem/1.1 Barlow, sans-serif; color: var(--gold); text-align: center; } :root[data-theme=light] .score .pens { color: #8a6200; }
+.shootout { height: 100vh; height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; max-width: 980px; margin: auto; padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); overflow: hidden; }
+.shootout .bar { padding: 5px 0; background: none; } .shootout .bar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-board { background: var(--panel); clip-path: var(--cut); padding: 6px 14px; min-width: 0; }
+.pk-row { display: grid; grid-template-columns: minmax(70px, 150px) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; } .pk-row + .pk-row { border-top: 1px solid color-mix(in srgb, var(--edge) 55%, transparent); }
+.pk-name { display: flex; align-items: center; gap: 8px; min-width: 0; } .pk-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pk-name .cap { font-size: .7rem; }
+.pk-shots { display: flex; gap: 3px; overflow-x: auto; } .pk-total { font-size: 1.8rem; font-weight: 800; min-width: 1.2em; text-align: right; }
+.pk { flex: none; width: 40px; min-height: 46px; padding: 0; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; clip-path: var(--hex); background: var(--panel-2); color: var(--ink); } .pk small { font: 700 .74rem/1 var(--num); } .pk .ico { width: 1.1em; height: 1.1em; }
+.pk.goal { background: var(--gold); color: #1c1500; } .pk[aria-pressed=true] { background: var(--aqua); color: var(--on-aqua); }
+.pk-win { padding: 4px 0; } .pk-win b { color: var(--aqua); }
+.pk-now { min-height: 0; display: flex; flex-direction: column; gap: 8px; } .pk-now .msg span { color: var(--mute); font: 500 .95rem Barlow, sans-serif; }
+.pk-caps { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; align-content: start; } .pk-caps button { flex-direction: column; gap: 0; padding: 2px 4px; min-height: 46px; min-width: 0; line-height: 1.1; } .pk-caps span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; font-weight: 500; }
+.pk-caps button[aria-pressed=true] { background: var(--aqua); color: var(--on-aqua); }
+.pk-res { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: none; } .pk-res .act { min-height: 64px; font: 700 1.1rem var(--num); } .pk-res .goal { background: var(--gold); color: #1c1500; } .pk-res [aria-pressed=true] { outline: 3px solid var(--aqua); outline-offset: -3px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .shootout { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.25fr); gap: 4px 10px; } .shootout .bar { grid-column: 1 / -1; } .pk-board { align-self: start; }
+  .pk-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 4px 0; } .pk-shots { grid-column: 1 / -1; grid-row: 2; min-height: 40px; } .pk { width: 35px; min-height: 40px; } .pk-total { font-size: 1.4rem; }
+  .pk-res .act { min-height: 50px; flex-direction: row; font-size: 1rem; } .pk-caps { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); } .pk-now { gap: 4px; }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .hero .row .big:nth-child(-n+2) { flex: 1 1 100%; }
+  .pk-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 5px 0; } .pk-shots { grid-column: 1 / -1; grid-row: 2; min-height: 46px; }
+}
+@media (orientation: landscape) and (max-height: 560px) { .hero .row .big:nth-child(-n+2) { flex: 1 1 calc(50% - 5px); min-width: 0; padding: 0 6px; gap: 5px; font-size: .95rem; white-space: nowrap; } .hero .intro .row { margin-top: 12px; } }
