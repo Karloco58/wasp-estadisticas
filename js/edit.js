@@ -141,7 +141,10 @@ export function editSettings(m, done) {
     change: (el) => {
       const n = Number(el.value);
       if (el.name === 'name0' || el.name === 'name1') m.teams[Number(el.name[4])].name = el.value.trim();
-      if (el.name === 'rules') m.rules = el.value;
+      if (el.name === 'rules') {
+        m.rules = el.value;
+        if (RULES[m.rules].twoKeepers) for (const t of m.teams) t.reserve ??= t.players.find((p) => p.cap === 13 && p.id !== t.keepers[0].player)?.id ?? null;
+      }
       if (el.name === 'only') m.only = el.value === '' ? null : n;
       if (['field', 'goal', 'swapped'].includes(el.name)) m[el.name] = el.checked;
       if (el.name === 'date' && el.value) {

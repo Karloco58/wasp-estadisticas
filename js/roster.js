@@ -1,13 +1,14 @@
 // Nombres, números de gorro y quién estuvo en la portería.
-import { MAX_CAPS, byTime, fmtTime, onlyTeam, parseTime, playerOrder, reassignSharedCaps, teamName, uid } from './model.js';
+import { byTime, fmtTime, onlyTeam, parseTime, playerOrder, reassignSharedCaps, setStarter, teamName, uid } from './model.js';
 import { assign, norm, person, sortedPeople, teamFromSide, updateCaps } from './squad.js';
 import { listMatches, listTeams, loadTeam, saveMatch, saveTeam } from './store.js';
 import { pairSheet, renamePerson } from './pair.js';
 import { periodOptions } from './edit.js';
 import { cap, playerLabel } from './parts.js';
+import { rulesOf } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
-const MAX_PLAYERS = MAX_CAPS + 3; // margen para porteros que comparten número
+const SPARE = 3; // margen para porteros que comparten número
 
 export function rosterView(m, { render, go }) {
   for (const t of m.teams) t.keepers.sort(byTime);
@@ -37,6 +38,7 @@ export function rosterView(m, { render, go }) {
         ${n === 0 ? '<span class="hint">desde el inicio</span>' : `<select data-f="kper" data-team="${i}" data-n="${n}" aria-label="Desde la parte">${periodOptions(m, k.period)}</select>
         <input data-f="kt" data-team="${i}" data-n="${n}" value="${fmtTime(k.t)}" inputmode="numeric" aria-label="Tiempo que quedaba" autocomplete="off">
         <button type="button" class="ghost sq" data-act="delk" data-team="${i}" data-n="${n}" aria-label="Quitar este cambio">${icon('trash')}</button>`}</li>`).join('')}</ul>
+      ${rulesOf(m).twoKeepers ? `<label class="reserve">Portero suplente (sale en rojo)<select data-f="reserve" data-team="${i}"><option value="">Ninguno</option>${playerOrder(m, i).map((p) => `<option value="${p.id}" ${p.id === t.reserve ? 'selected' : ''}>${esc(playerLabel(m, i, p.id))}</option>`).join('')}</select></label>` : ''}
       <button type="button" class="ghost" data-act="addk" data-team="${i}">${icon('plus')}Añadir cambio de portero</button>
       <h3>Jugadores</h3><ul class="players">${playerOrder(m, i).map((p) => `<li>
         <input class="num" type="number" min="0" max="99" data-f="cap" data-team="${i}" data-id="${p.id}" value="${p.cap}" aria-label="Número de gorro">
@@ -77,11 +79,19 @@ export function rosterView(m, { render, go }) {
       const v = Math.round(Number(el.value));
       const others = new Set(t.players.filter((x) => x.id !== id).map((x) => x.cap));
       if (el.value === '' || !(v >= 0 && v <= 99)) toast('El número va de 0 a 99.');
-      else if (!others.has(v) && others.size >= MAX_CAPS) toast(`Máximo ${MAX_CAPS} gorros distintos por equipo.`);
+      else if (!others.has(v) && others.size >= rulesOf(m).maxCaps) toast(`Máximo ${rulesOf(m).maxCaps} gorros distintos por equipo.`);
       else p.cap = v;
       el.value = p.cap;
     }
-    if (f === 'kp') t.keepers[n].player = el.value;
+    if (f === 'reserve') {
+      if (el.value && el.value === t.keepers[0].player) { toast('Ese es el portero que empieza.'); el.value = t.reserve || ''; } else t.reserve = el.value || null;
+    }
+    if (f === 'kp') {
+      if (Number(n)) t.keepers[n].player = el.value;
+      else setStarter(m, i, el.value);
+      const box = document.querySelector(`select[data-f="reserve"][data-team="${i}"]`);
+      if (box) box.value = t.reserve || '';
+    }
     if (f === 'kper') t.keepers[n].period = Number(el.value);
     if (f === 'kt') {
       const v = parseTime(el.value);
@@ -94,7 +104,7 @@ export function rosterView(m, { render, go }) {
     else saveMatch(m);
     // Sin repintar: así no se pierde el teclado ni el toque que cierra el campo.
     if (p) {
-      document.querySelectorAll(`select[data-f="kp"][data-team="${i}"] option[value="${p.id}"]`).forEach((o) => { o.textContent = playerLabel(m, i, p.id); });
+      document.querySelectorAll(`select:is([data-f="kp"], [data-f="reserve"])[data-team="${i}"] option[value="${p.id}"]`).forEach((o) => { o.textContent = playerLabel(m, i, p.id); });
     }
   }
 
@@ -149,10 +159,13 @@ export function rosterView(m, { render, go }) {
     back: () => go(m.finished ? `p/${m.id}/datos` : `p/${m.id}`),
     addp: (el) => {
       const t = m.teams[Number(el.dataset.team)];
-      if (t.players.length >= MAX_PLAYERS) { toast(`Máximo ${MAX_PLAYERS} jugadores por equipo.`); return; }
+      // En federado no hay margen: el tope son 14 jugadores.
+      const { maxCaps, twoKeepers } = rulesOf(m);
+      const max = twoKeepers ? maxCaps : maxCaps + SPARE;
+      if (t.players.length >= max) { toast(`Máximo ${max} jugadores por equipo.`); return; }
       const caps = new Set(t.players.map((p) => p.cap));
       let c = 1;
-      if (caps.size < MAX_CAPS) while (caps.has(c)) c++;
+      if (caps.size < maxCaps) while (caps.has(c)) c++;
       t.players.push({ id: uid(), cap: c, name: '', ref: null });
       commit();
     },
@@ -162,13 +175,15 @@ export function rosterView(m, { render, go }) {
       if (inUse(i, el.dataset.id)) { toast('No se puede quitar: tiene acciones apuntadas o está de portero.'); return; }
       const at = t.players.findIndex((p) => p.id === el.dataset.id);
       const [gone] = t.players.splice(at, 1);
+      const wasReserve = t.reserve === gone.id;
+      if (wasReserve) t.reserve = null;
       commit();
-      toast(`Quitado el gorro ${gone.cap}`, { label: 'Recuperar', run: () => { t.players.push(gone); commit(); } });
+      toast(`Quitado el gorro ${gone.cap}`, { label: 'Recuperar', run: () => { t.players.push(gone); if (wasReserve) t.reserve = gone.id; commit(); } });
     },
     addk: (el) => {
       const t = m.teams[Number(el.dataset.team)];
       const last = t.keepers.at(-1);
-      const other = t.players.find((p) => p.id !== last.player) || t.players[0];
+      const other = t.players.find((p) => p.id === t.reserve && p.id !== last.player) || t.players.find((p) => p.id !== last.player) || t.players[0];
       const period = Math.min(m.periods, last.period + 1);
       t.keepers.push({ player: other.id, period, t: period > last.period ? m.periodSeconds : Math.max(0, last.t - 60) });
       reassignSharedCaps(m, Number(el.dataset.team));

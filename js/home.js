@@ -162,7 +162,7 @@ export function homeView({ render, go, app }) {
       s.close();
       go(`p/${m.id}`);
       if (skipped.length) {
-        sheet({ title: 'Números repetidos', render: () => `<p>Se han quedado fuera porque su número ya lo lleva otra persona: <b>${esc(skipped.join(', '))}</b>.</p><p>Si juegan, añádelos con su número en «Nombres, gorros y porteros».</p><div class="row end"><button type="button" class="primary" data-act="close">Entendido</button></div>` });
+        sheet({ title: 'Hay gente que no ha entrado', render: () => `<p>Se han quedado fuera porque su número ya lo lleva otra persona o porque ya hay ${r.maxCaps} jugadores, el máximo: <b>${esc(skipped.join(', '))}</b>.</p><p>Si juegan, cámbialos por otra persona en «Nombres, gorros y porteros».</p><div class="row end"><button type="button" class="primary" data-act="close">Entendido</button></div>` });
       }
     };
   }

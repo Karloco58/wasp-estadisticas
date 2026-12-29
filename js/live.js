@@ -8,7 +8,7 @@ import { saveMatch } from './store.js';
 import { cap, eventRow, playerLabel } from './parts.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { editClock, editEvent, editSettings } from './edit.js';
-import { rulesOf, stopsClock } from './rules.js';
+import { keeperIds, rulesOf, stopsClock } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 export function liveView(m, { render, go }) {
@@ -34,11 +34,13 @@ export function liveView(m, { render, go }) {
     const asking = pending?.who === team;
     const isSel = (id) => sel && sel.team === team && sel.player === id;
     const keeper = keeperAt(m, team, m.period, remaining(m));
+    const keepers = keeperIds(m, team, m.period, remaining(m));
     const button = (id, number, name = '') => {
       const st = id ? capStatus(m, team, id) : { fouls: 0, out: false };
-      const gk = id !== null && id === keeper;
-      const label = `${teamName(m, team)}, ${id ? `gorro ${number}` : 'sin número'}${name ? `, ${name}` : ''}${gk ? ', portero' : ''}${st.fouls ? `, ${st.fouls} faltas personales` : ''}${st.out ? ', fuera del partido' : ''}`;
-      return `<button type="button" class="capb ${isSel(id) ? 'sel' : ''} ${st.out ? 'gone' : ''}" data-act="cap" data-team="${team}" data-id="${id || ''}" aria-label="${esc(label)}" aria-pressed="${Boolean(isSel(id))}">
+      const gk = id !== null && keepers.has(id);
+      const inGoal = gk && keepers.size > 1 && id === keeper;
+      const label = `${teamName(m, team)}, ${id ? `gorro ${number}` : 'sin número'}${name ? `, ${name}` : ''}${gk ? `, portero${keepers.size > 1 ? (inGoal ? ', en la portería' : ', suplente') : ''}` : ''}${st.fouls ? `, ${st.fouls} faltas personales` : ''}${st.out ? ', fuera del partido' : ''}`;
+      return `<button type="button" class="capb ${isSel(id) ? 'sel' : ''} ${st.out ? 'gone' : ''} ${inGoal ? 'in-goal' : ''}" data-act="cap" data-team="${team}" data-id="${id || ''}" aria-label="${esc(label)}" aria-pressed="${Boolean(isSel(id))}">
         ${cap(team, number, gk)}<span class="dots">${'<i></i>'.repeat(Math.min(3, st.fouls))}</span>${name ? `<span class="nm">${esc(name)}</span>` : ''}</button>`;
     };
     const grid = tracked(team)
@@ -91,7 +93,7 @@ export function liveView(m, { render, go }) {
           <div class="group defence"><h3>Defensa</h3><div class="acts">${isKeeper ? buttons(BUTTONS.keeper) : ''}${buttons(BUTTONS.defence)}</div></div></div>`;
       }
       return `<section class="centre"><div class="msg"><p><b>${step ? titles[step] : esc(teamName(m, sel.team))}</b> ${tracked(sel.team) ? esc(playerLabel(m, sel.team, sel.player)) : 'Rival'} <span>${sel.period}ª ${fmtTime(sel.t)}</span></p>
-        <div class="tools">${step ? `<button type="button" class="ghost" data-act="step" data-step="">${icon('arrow-left')}Volver</button>` : '<button type="button" class="ghost" data-act="step" data-step="more">Más</button>'}
+        <div class="tools">${!step && sel.player && !isKeeper && keeperIds(m, sel.team, m.period, remaining(m)).has(sel.player) ? `<button type="button" class="primary" data-act="keeper" aria-label="Entra de portero">${icon('shield-check')}Entra</button>` : ''}${step ? `<button type="button" class="ghost" data-act="step" data-step="">${icon('arrow-left')}Volver</button>` : '<button type="button" class="ghost" data-act="step" data-step="more">Más</button>'}
         <button type="button" class="ghost sq" data-act="cancel" aria-label="Quitar selección">${icon('x')}</button></div></div>${body}</section>`;
     }
     if (pause) {
@@ -128,7 +130,7 @@ export function liveView(m, { render, go }) {
 
   function html() {
     const [a, b] = score(m);
-    return `<div class="live ${m.only === null ? '' : `only${m.only}`}">
+    return `<div class="live ${m.only === null ? '' : `only${m.only}`} ${[0, 1].every((i) => !tracked(i) || capList(m, i).length <= 13) ? 'few' : ''}">
       <header class="hud">
         <button type="button" class="ghost sq" data-act="home" aria-label="Volver a los partidos">${icon('arrow-left')}</button>
         <div class="side a"><span class="tn">${esc(teamName(m, 0))}</span><b>${a}</b></div>

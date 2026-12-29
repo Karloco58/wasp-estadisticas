@@ -3,7 +3,8 @@
 // Un equipo guardado tiene personas con identificador propio. En cada partido, el lado enlazado
 // lleva `ref` = equipo y cada jugador `ref` = persona. El gorro es solo del partido, así que las
 // estadísticas siguen a la persona aunque cambie de número.
-import { ACTIONS, MAX_CAPS, emptyStats, hasActivity, stats, uid } from './model.js';
+import { ACTIONS, emptyStats, hasActivity, stats, uid } from './model.js';
+import { rulesOf } from './rules.js';
 
 export const TEAM_FORMAT = 'wasp-equipo';
 
@@ -123,27 +124,32 @@ export function updateCaps(team, matches, m) {
 
 /* ---------- Partido nuevo con un equipo guardado ---------- */
 
-/** Rellena un lado con la plantilla. Devuelve los nombres que no caben por número repetido. */
+/** Rellena un lado con la plantilla. Devuelve los nombres que no caben: número repetido o equipo lleno. */
 export function applyLineup(m, i, team, matches) {
   const sides = sidesOf(team, matches);
   const seen = new Map();
   sides.forEach(({ m: mm, i: ii }, n) => mm.teams[ii].players.forEach((p) => p.ref && seen.set(p.ref, n + 1)));
   const at = (p) => seen.get(p.id) || 0;
+  const { caps: usual, maxCaps, twoKeepers } = rulesOf(m);
   const caps = new Map();
   const skipped = [];
   const players = [];
   for (const p of team.players.filter((x) => !x.out).sort((a, b) => at(b) - at(a))) {
     const last = caps.get(p.cap);
     // Dos con el mismo número solo entran si ya lo compartieron en su último partido (porteros).
-    if (last === undefined ? caps.size >= MAX_CAPS : !(last > 0 && last === at(p))) { skipped.push(p.name); continue; }
+    if (last === undefined ? caps.size >= maxCaps : !(last > 0 && last === at(p))) { skipped.push(p.name); continue; }
     caps.set(p.cap, at(p));
     players.push({ id: uid(), cap: p.cap, name: p.name, ref: p.id });
   }
-  for (let c = 1; caps.size < MAX_CAPS; c++) if (!caps.has(c)) { caps.set(c, 0); players.push({ id: uid(), cap: c, name: '', ref: null }); }
+  for (let c = 1; c <= usual && caps.size < maxCaps; c++) if (!caps.has(c)) { caps.set(c, 0); players.push({ id: uid(), cap: c, name: '', ref: null }); }
   const lastSide = sides.at(-1);
   const lastKeeper = lastSide?.m.teams[lastSide.i].players.find((p) => p.id === lastSide.m.teams[lastSide.i].keepers[0].player);
   const keeper = players.find((p) => p.ref && p.ref === lastKeeper?.ref) || players.find((p) => p.cap === (lastKeeper?.cap ?? 1)) || players[0];
-  m.teams[i] = { name: team.name, ref: team.id, players, keepers: [{ player: keeper.id, period: 1, t: m.periodSeconds }] };
+  // Suplente: el del último partido, otro de los porteros del equipo o quien lleve el 13.
+  const lastReserve = lastSide?.m.teams[lastSide.i].players.find((p) => p.id === lastSide.m.teams[lastSide.i].reserve)?.ref;
+  const bench = players.filter((p) => p !== keeper);
+  const reserve = twoKeepers ? bench.find((p) => p.ref && p.ref === lastReserve) || bench.find((p) => person(team, p.ref)?.keeper) || bench.find((p) => p.cap === 13) : null;
+  m.teams[i] = { name: team.name, ref: team.id, players, reserve: reserve?.id ?? null, keepers: [{ player: keeper.id, period: 1, t: m.periodSeconds }] };
   return skipped;
 }
 

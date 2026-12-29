@@ -325,3 +325,14 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
   .pk-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 5px 0; } .pk-shots { grid-column: 1 / -1; grid-row: 2; min-height: 46px; }
 }
 @media (orientation: landscape) and (max-height: 560px) { .hero .row .big:nth-child(-n+2) { flex: 1 1 calc(50% - 5px); min-width: 0; padding: 0 6px; gap: 5px; font-size: .95rem; white-space: nowrap; } .hero .intro .row { margin-top: 12px; } }
+
+/* Federado: dos porteros en rojo; el que está en la portería lleva un aro dorado */
+.capb.in-goal:not(.sel) { background: var(--gold); } .capb.in-goal:not(.sel)::before { inset: 4px; }
+.reserve { display: grid; gap: 4px; margin: 10px 0; font-size: .95rem; }
+/* Hasta 13 gorros sobra una fila del panal: el sitio pasa a los botones */
+.few .caps:not(.slim) .capb { --w: min(25cqw, 26.6cqh); }
+@media (max-width: 640px) and (orientation: portrait) {
+  .live.few:is(.only0, .only1) { grid-template-rows: auto minmax(0, .58fr) minmax(0, 1fr); }
+}
+@media (max-width: 640px) and (orientation: portrait), (max-height: 325px) and (orientation: landscape) { .live.few:is(.only0, .only1) .caps:not(.slim) .capb { --w: min(20cqw, 34.6cqh); } }
+@media (max-height: 460px) and (orientation: landscape) { .live.few.only0 { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 66px; } .live.few.only1 { grid-template-columns: 66px minmax(0, 2fr) minmax(0, 1fr); } }

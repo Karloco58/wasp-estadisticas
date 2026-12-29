@@ -183,7 +183,7 @@ const SHOT = { G: 'goal', P: 'save', F: 'out' };
 /** Los partidos federados. Si alguien ha cambiado nombres en el equipo guardado, salen los suyos. */
 export function seasonMatches(team = demoTeams()[0]) {
   return SEASON.map(({ rival, day, change, pens = '', periods }, k) => {
-    const m = createMatch({ names: [team.name, rival], rules: 'federado', only: 0, now: Date.parse(`${day}T17:00:00Z`) });
+    const m = createMatch({ names: [team.name, rival], rules: 'federado', caps: 15, only: 0, now: Date.parse(`${day}T17:00:00Z`) });
     m.id = SEASON_IDS[k];
     m.teams[0].ref = team.id;
     m.teams.forEach((side, i) => {
@@ -192,6 +192,7 @@ export function seasonMatches(team = demoTeams()[0]) {
         const who = i ? null : person(team, personId(0, p.cap));
         if (who) { p.name = who.name; p.ref = who.id; }
       });
+      side.reserve = null;
       side.keepers = [{ player: side.players[0].id, period: 1, t: m.periodSeconds }];
     });
     if (change) m.teams[0].keepers.push({ player: 'demoa13', period: 3, t: m.periodSeconds });

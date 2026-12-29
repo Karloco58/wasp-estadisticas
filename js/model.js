@@ -1,4 +1,5 @@
 // Reglas y cálculos del partido. Sin pantalla: se puede probar con `node --test`.
+import { RULES } from './rules.js';
 
 export const FORMAT = 'wasp-estadisticas';
 // 2: tiros bloqueados. 3: contrafaltas y sitio de la portería.
@@ -91,10 +92,10 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- Partido ---------- */
 
-export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, rules = 'amateur', now = Date.now() } = {}) {
+export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, rules = 'amateur', caps = RULES[rules].caps, now = Date.now() } = {}) {
   const teams = names.map((name) => {
-    const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '', ref: null }));
-    return { name: name.trim(), ref: null, players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
+    const players = Array.from({ length: caps }, (_, i) => ({ id: uid(), cap: i + 1, name: '', ref: null }));
+    return { name: name.trim(), ref: null, players, reserve: RULES[rules].twoKeepers ? players[12].id : null, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
   });
   return {
     format: FORMAT, version: VERSION, id: uid(), createdAt: now, updatedAt: now, finished: false,
@@ -169,7 +170,15 @@ export function keeperAt(m, team, period, t) {
   }
   return current;
 }
+/** Si el suplente pasa a ser quien empieza, el que empezaba queda de suplente. */
+export function setStarter(m, team, player) {
+  const side = m.teams[team];
+  if (side.reserve === player) side.reserve = side.keepers[0].player;
+  side.keepers[0].player = player;
+}
 export function changeKeeper(m, team, player, period, t) {
+  const first = m.teams[team].keepers[0];
+  if (first.period === period && first.t === t) { setStarter(m, team, player); reassignSharedCaps(m, team); return; }
   const ks = m.teams[team].keepers.filter((k) => !(k.period === period && k.t === t));
   ks.push({ player, period, t });
   m.teams[team].keepers = ks.sort(byTime);
@@ -385,7 +394,7 @@ export function normalizeMatch(raw) {
       .filter((k) => seen.has(k?.player))
       .map((k) => ({ player: k.player, period: int(k.period, 1, periods, 1), t: int(k.t, 0, 5999, periodSeconds) }));
     if (!keepers.length) keepers.push({ player: players[0].id, period: 1, t: periodSeconds });
-    return { name: str(t.name, 40), ref: id(t.ref), players, keepers };
+    return { name: str(t.name, 40), ref: id(t.ref), players, reserve: seen.has(t.reserve) ? t.reserve : null, keepers };
   });
   const has = (team, v) => (teams[team].players.some((p) => p.id === v) ? v : null);
   const used = new Set();
