@@ -8,7 +8,7 @@ export const MAX_CAPS = 15;
 export const POOL = { length: 25, width: 20 };
 
 // `code` es el número del acta arbitral. `rel` dice qué hace el segundo protagonista, siempre
-// del equipo contrario: 'won' (la provoca) o 'block' (lo bloquea). `pos` indica si tiene
+// del equipo contrario: 'won' (la provoca), 'block' (lo bloquea) o 'counter' (provoca la contrafalta). `pos` indica si tiene
 // sentido marcar el sitio del campo y `spot`, el de la portería.
 export const ACTIONS = {
   goal: { code: 1, label: 'Gol', icon: 'volleyball', shot: 'goal', pos: true, spot: true, tone: 'goal' },
@@ -22,7 +22,7 @@ export const ACTIONS = {
   excl: { code: 2, label: 'Expulsión 20 s', short: 'Expulsado', icon: 'timer', rel: 'won', pos: true, personal: true, tone: 'foul' },
   penFoul: { code: 3, label: 'Falta de penalti', short: 'Hace penalti', icon: 'warning', rel: 'won', pos: true, personal: true, tone: 'foul' },
   loss: { label: 'Pierde balón', icon: 'arrow-down-right', pos: true, tone: 'play' },
-  counter: { label: 'Contrafalta', icon: 'prohibit', pos: true, tone: 'play' },
+  counter: { label: 'Contrafalta', icon: 'prohibit', rel: 'counter', pos: true, tone: 'play' },
   steal: { label: 'Roba balón', icon: 'hand-grabbing', pos: true, tone: 'play' },
   defDisc: { code: 4, label: 'Exp. definitiva con sustitución disciplinaria', short: 'Def. disciplinaria', icon: 'user-minus', rel: 'won', pos: true, out: true, tone: 'foul' },
   defNoSub: { code: 5, label: 'Exp. definitiva sin sustitución', short: 'Def. sin sustit.', icon: 'prohibit', rel: 'won', pos: true, out: true, tone: 'foul' },
@@ -49,6 +49,7 @@ export const BUTTONS = {
   defence: [
     { type: 'steal', label: 'Roba balón', icon: 'hand-grabbing' },
     { type: 'block', mirror: true, label: 'Bloquea tiro', icon: 'shield-check' },
+    { type: 'counter', mirror: true, label: 'Provoca contrafalta', icon: 'prohibit' },
     { type: 'excl', label: 'Expulsado', icon: 'timer' },
     { type: 'penFoul', label: 'Hace penalti', icon: 'warning' },
   ],
@@ -68,6 +69,18 @@ export const BUTTONS = {
     { type: 'penSave', label: 'Lo para el portero', icon: 'hand-palm' },
     { type: 'penMiss', label: 'Lo falla', icon: 'x' },
   ],
+  // Rival del que no se toman datos: lo justo para el marcador y para el portero propio.
+  rivalShot: [
+    { type: 'goal', label: 'Gol', icon: 'volleyball', main: true },
+    { type: 'save', label: 'Lo para el portero', icon: 'hand-palm' },
+    { type: 'post', label: 'Al palo', icon: 'square-half' },
+    { type: 'out', label: 'Fuera', icon: 'arrow-up-right' },
+  ],
+  rivalPen: [
+    { type: 'penGoal', label: 'Gol de penalti', icon: 'volleyball', main: true },
+    { type: 'penSave', label: 'Lo para el portero', icon: 'hand-palm' },
+    { type: 'penMiss', label: 'Lo falla', icon: 'x' },
+  ],
 };
 export const MORE_ACTIONS = ['defDisc', 'defNoSub', 'defSub', 'brutal', 'yellow', 'red', 'timeout', 'other'];
 
@@ -76,16 +89,16 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- Partido ---------- */
 
-export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, now = Date.now() } = {}) {
+export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, rules = 'amateur', now = Date.now() } = {}) {
   const teams = names.map((name) => {
     const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '', ref: null }));
     return { name: name.trim(), ref: null, players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
   });
   return {
     format: FORMAT, version: VERSION, id: uid(), createdAt: now, updatedAt: now, finished: false,
-    periods, periodSeconds: minutes * 60, only, field, goal, swapped: false,
+    rules, periods, periodSeconds: minutes * 60, only, field, goal, swapped: false,
     period: 1, clock: { running: false, remaining: minutes * 60, startedAt: 0 },
-    teams, events: [],
+    teams, events: [], shootout: [],
   };
 }
 
@@ -197,12 +210,50 @@ export function attackPos(ev, team = ev.team) {
     : { d: ev.pos.x * POOL.length, s: 1 - ev.pos.y };
 }
 
+/**
+ * Equipo del que se enseñan los datos, o null si son los dos. Aunque ahora se siga solo uno,
+ * si del otro hay jugadores apuntados (se cambió a mitad de partido) se enseñan los dos.
+ */
+export function onlyTeam(m) {
+  if (m.only === null) return null;
+  const rival = 1 - m.only;
+  return m.events.some((e) => (e.team === rival ? e.player : e.rel)) ? null : m.only;
+}
+
+/**
+ * Acciones que se dibujan en la piscina, vistas por un equipo (o por uno de sus jugadores):
+ * [{ ev, m, side, group, mark, pos }]. `side`: 'attack', 'defence' o 'rival' (tiros que recibe).
+ * `pos` va con el equipo atacando siempre a la derecha; null si no se marcó el sitio.
+ */
+export function fieldItems(m, team, player = null) {
+  const out = [];
+  for (const ev of m.events) {
+    const a = ACTIONS[ev.type];
+    const own = ev.team === team;
+    const add = (side, group, mark, who) => {
+      if (!player || who === player) out.push({ ev, m, side, group, mark, pos: flipPos(ev.pos, team === 1) });
+    };
+    if (own) {
+      if (a.shot) add('attack', 'shot', a.shot, ev.player);
+      else if (a.rel === 'won') add('defence', 'foul', 'foul', ev.player);
+      else if (ev.type === 'loss' || ev.type === 'counter') add('attack', ev.type, ev.type, ev.player);
+      else if (ev.type === 'steal') add('defence', 'steal', 'steal', ev.player);
+    } else {
+      if (a.rel === 'won') add('attack', 'won', 'won', ev.rel);
+      if (a.rel === 'counter') add('defence', 'counterWon', 'counterWon', ev.rel);
+      if (a.rel === 'block') add('defence', 'stop', 'stop', ev.rel);
+      if (a.shot) add('rival', 'against', a.shot, keeperOf(m, ev));
+    }
+  }
+  return out;
+}
+
 /* ---------- Estadísticas ---------- */
 
 export const emptyStats = () => ({
   goals: 0, shots: 0, saved: 0, blocked: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
   excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
-  loss: 0, counter: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
+  loss: 0, counter: 0, counterWon: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
 });
 
 function countOwn(s, type) {
@@ -221,6 +272,7 @@ function countOwn(s, type) {
 }
 function countWon(s, type) {
   if (ACTIONS[type].rel === 'block') s.blocks++;
+  else if (ACTIONS[type].rel === 'counter') s.counterWon++;
   else if (type === 'penFoul') s.penWon++;
   else s.exclWon++;
 }
@@ -277,13 +329,13 @@ export function capStatus(m, team, id) {
   return { fouls, out: out || fouls >= 3 };
 }
 
-/** Zonas de tiro: izquierda, centro y derecha, dentro y fuera de los 6 m. */
+/** Zonas de tiro: izquierda, centro y derecha; dentro de los 6 m, hasta medio campo y desde campo propio. */
 export function shotZones(shots) {
-  const z = Array.from({ length: 6 }, () => ({ goals: 0, shots: 0 }));
+  const z = Array.from({ length: 9 }, () => ({ goals: 0, shots: 0 }));
   for (const ev of shots) {
     const p = attackPos(ev);
     if (!p) continue;
-    const i = (p.d <= 6 ? 0 : 3) + (p.s < 1 / 3 ? 0 : p.s < 2 / 3 ? 1 : 2);
+    const i = (p.d <= 6 ? 0 : p.d <= POOL.length / 2 ? 3 : 6) + (p.s < 1 / 3 ? 0 : p.s < 2 / 3 ? 1 : 2);
     z[i].shots++;
     if (ACTIONS[ev.type].shot === 'goal') z[i].goals++;
   }
@@ -346,19 +398,23 @@ export function normalizeMatch(raw) {
         period: int(e.period, 1, periods, 1), t: int(e.t, 0, 5999, 0), at: int(e.at, 0, 1e14, 0), note: str(e.note, 200),
       };
     });
+  const shootout = (Array.isArray(raw.shootout) ? raw.shootout : []).slice(0, 200)
+    .filter((s) => s && (s.team === 0 || s.team === 1) && ['goal', 'save', 'out'].includes(s.result))
+    .map((s) => ({ team: s.team, player: has(s.team, s.player), result: s.result }));
   const now = Date.now();
   const c = raw.clock || {};
   return {
     format: FORMAT, version: VERSION, id: id(raw.id) || uid(),
     createdAt: int(raw.createdAt, 0, 1e14, now), updatedAt: int(raw.updatedAt, 0, 1e14, now), finished: raw.finished === true,
-    periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
+    // Los partidos de antes no lo dicen: son de amateur.
+    rules: raw.rules === 'federado' ? 'federado' : 'amateur', periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
     field: raw.field !== false, goal: raw.goal !== false, swapped: raw.swapped === true, period: int(raw.period, 1, periods, 1),
     clock: {
       running: c.running === true,
       remaining: Number.isFinite(c.remaining) ? clamp(c.remaining, 0, 5999) : periodSeconds,
       startedAt: int(c.startedAt, 0, 1e14, 0),
     },
-    teams, events,
+    teams, events, shootout,
   };
 }
 

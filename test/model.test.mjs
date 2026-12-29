@@ -95,6 +95,48 @@ test('la contrafalta es un dato aparte: ni balón perdido ni falta personal', ()
   assert.equal(M.capStatus(m, 0, p(m, 0, 7)).fouls, 0);
 });
 
+test('la contrafalta provocada cuenta para los dos', () => {
+  const m = match({ only: 0 });
+  M.addEvent(m, { type: 'counter', team: 1, rel: p(m, 0, 5) });
+  M.addEvent(m, { type: 'counter', team: 1 }); // sin saber quién la provoca
+  const s = M.stats(m);
+  assert.equal(s.players[0].get(p(m, 0, 5)).counterWon, 1);
+  assert.equal(s.teams[0].counterWon, 2); assert.equal(s.teams[0].counter, 0); assert.equal(s.teams[0].exclWon, 0);
+  assert.equal(s.teams[1].counter, 2);
+  assert.deepEqual(M.parseFile(M.serializeMatch(m))[0].events, m.events);
+});
+
+test('piscina: ataque a la derecha y defensa a la izquierda para los dos equipos', () => {
+  const m = match();
+  M.addEvent(m, { type: 'goal', team: 1, player: p(m, 1, 7), pos: { x: 0.1, y: 0.25 } });
+  M.addEvent(m, { type: 'steal', team: 1, player: p(m, 1, 7), pos: { x: 0.9, y: 0.5 } });
+  M.addEvent(m, { type: 'excl', team: 0, player: p(m, 0, 3), rel: p(m, 1, 7), pos: { x: 0.2, y: 0.5 } });
+  M.addEvent(m, { type: 'block', team: 0, player: p(m, 0, 3), rel: p(m, 1, 7), pos: { x: 0.8, y: 0.5 } });
+  M.addEvent(m, { type: 'yellow', team: 1, player: p(m, 1, 7) });
+  const own = M.fieldItems(m, 1, p(m, 1, 7));
+  assert.deepEqual(own.map((x) => [x.side, x.group]), [['attack', 'shot'], ['defence', 'steal'], ['attack', 'won'], ['defence', 'stop']]);
+  assert.deepEqual(own[0].pos, { x: 0.9, y: 0.75 });
+  for (const it of own) assert.equal(it.pos.x > 0.5, it.side === 'attack');
+  assert.deepEqual(M.fieldItems(m, 0, p(m, 0, 3)).map((x) => [x.side, x.group]), [['defence', 'foul'], ['attack', 'shot']]);
+  assert.deepEqual(M.fieldItems(m, 1).filter((x) => x.side === 'rival').map((x) => x.mark), ['block']);
+});
+
+test('un tiro desde campo propio tiene su zona', () => {
+  const m = match();
+  M.addEvent(m, { type: 'goal', team: 0, pos: { x: 0.05, y: 0.5 } });
+  assert.deepEqual(M.shotZones(m.events)[7], { goals: 1, shots: 1 });
+});
+
+test('un solo equipo a la vista, salvo que haya jugadores del otro apuntados', () => {
+  const m = match({ only: 0 });
+  M.addEvent(m, { type: 'goal', team: 1 });
+  M.addEvent(m, { type: 'excl', team: 1, rel: p(m, 0, 5) });
+  assert.equal(M.onlyTeam(m), 0);
+  M.addEvent(m, { type: 'steal', team: 1, player: p(m, 1, 5) });
+  assert.equal(M.onlyTeam(m), null);
+  assert.equal(M.onlyTeam(match()), null);
+});
+
 test('zonas de la portería: arriba y abajo, izquierda, centro y derecha', () => {
   const m = match();
   M.addEvent(m, { type: 'goal', team: 0, spot: { x: 0.1, y: 0.1 } });

@@ -229,12 +229,15 @@ export async function pdfFrom(sheets, title, onPage = () => {}) {
       return ox ? `Oxanium-${w >= 800 ? 800 : w >= 700 ? 700 : 600}` : `Barlow-${w >= 600 ? 600 : w >= 500 ? 500 : 400}`;
     };
     /** Escribe un texto. m = [a, b, c, d] orienta la línea; lo normal es derecha. */
-    const write = (text, key, size, c, x, y, m = [1, 0, 0, 1]) => {
+    const write = (text, key, size, c, x, y, m = [1, 0, 0, 1], wide = 0) => {
       const f = all[key];
       const gs = glyphs(f.font, text);
       if (!gs.length || !c) return;
       gs.forEach(([g, ch]) => f.used.set(g, ch));
-      out.push(`q ${alpha(c.a)} ${c.rgb} rg BT /F${FONTS.indexOf(key)} ${n(size * k)} Tf ${m.map(n).join(' ')} ${X(x)} ${Y(y)} Tm <${gs.map(([g]) => hex4(g)).join('')}> Tj ET Q`);
+      // Algunos navegadores redondean el ancho de las letras: se ajusta a lo que ocupa en pantalla.
+      const real = (gs.reduce((a, [g]) => a + f.font.width(g), 0) * size) / 1000;
+      const z = wide && Math.abs(wide / real - 1) < 0.12 ? (100 * wide) / real : 100;
+      out.push(`q ${alpha(c.a)} ${c.rgb} rg BT ${n(z)} Tz /F${FONTS.indexOf(key)} ${n(size * k)} Tf ${m.map(n).join(' ')} ${X(x)} ${Y(y)} Tm <${gs.map(([g]) => hex4(g)).join('')}> Tj ET Q`);
     };
 
     function textNode(node, cs) {
@@ -250,7 +253,7 @@ export async function pdfFrom(sheets, title, onPage = () => {}) {
         range.setEnd(node, w.index + w[0].length);
         const rects = range.getClientRects();
         if (!rects.length) continue;
-        const draw = (text, r) => write(upper ? text.toUpperCase() : text, key, size, c, r.left, r.top + (r.height * font.ascent) / (font.ascent - font.descent));
+        const draw = (text, r) => write(upper ? text.toUpperCase() : text, key, size, c, r.left, r.top + (r.height * font.ascent) / (font.ascent - font.descent), undefined, r.width);
         if (rects.length === 1) { draw(w[0], rects[0]); continue; }
         // Palabra partida en dos líneas: letra a letra.
         for (let i = 0; i < w[0].length; i++) {

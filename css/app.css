@@ -60,7 +60,6 @@ b > i { font-style: normal; color: var(--sky); margin: 0 .15em; }
 .caps.t1 { border-color: var(--blue); }
 .caps h2 { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: .85rem; padding: 0 0 4px 6px; }
 .caps h2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.caps h2 .sq { min-height: 34px; width: 40px; }
 .caps.slim h2 { padding: 6px 2px; font-size: .75rem; }
 .caps .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; }
 .caps.slim .grid { grid-template-columns: 1fr; }

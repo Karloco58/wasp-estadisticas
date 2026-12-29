@@ -22,7 +22,7 @@ const PERIODS = [`
 6:08 B excl 3 7 3 .5
 5:55 A goal 11 - 4.5 .8 .9 .85
 5:33 B post 9 - 6 .2
-5:15 A counter 7 - 2.5 .5
+5:15 A counter 7 4 2.5 .5
 4:58 B save 4 - 5 .75 .2 .8
 4:40 A steal 8 - 6 .4
 4:31 A save 8 - 3 .5 .5 .3
@@ -52,7 +52,7 @@ const PERIODS = [`
 4:20 B excl 3 8 3 .4
 4:08 A save 4 - 5 .15 .15 .25
 3:52 A out 10 - 7 .8
-3:30 B counter 7 - 2 .5
+3:30 B counter 7 2 2 .5
 3:11 A block 11 6 6 .7
 2:48 A yellow 6
 2:30 A penFoul 6 7 3 .5
@@ -79,7 +79,7 @@ const PERIODS = [`
 3:25 A loss 8 - 4 .5
 3:03 A excl 6 8 4 .3
 2:50 B save 4 - 4 .8 .88 .8
-2:31 A counter 7 - 3 .4
+2:31 A counter 7 2 3 .4
 2:10 B goal 7 - 2 .5 .15 .15
 1:45 B penFoul 9 11 3 .3
 1:45 A penMiss 11
@@ -104,7 +104,7 @@ const PERIODS = [`
 2:30 A penFoul 3 7 2.5 .5
 2:30 B penGoal 8 - - - .85 .8
 2:02 A save 5 - 8 .5 .5 .2
-1:40 B counter 10 - 3 .6
+1:40 B counter 10 4 3 .6
 1:15 B yellow 9
 0:55 A block 10 6 7 .5
 0:34 B save 12 - 6 .8 .85 .25

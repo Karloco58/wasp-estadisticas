@@ -1,5 +1,5 @@
 // Dibujo del campo en SVG. Las unidades del dibujo son metros.
-import { POOL, SPOT_NAMES, flipPos, attackPos, spotZones, ACTIONS } from './model.js';
+import { POOL, SPOT_NAMES, flipPos, shotZones, spotZones, ACTIONS } from './model.js';
 import { esc } from './ui.js';
 
 const { length: L, width: W } = POOL;
@@ -13,17 +13,22 @@ function rope(y) {
   return s;
 }
 
-/** Marca de una acción. La forma cambia además del color para no depender solo de él. */
+/**
+ * Marca de una acción o de un tipo de FIELD_MARKS.
+ * La forma cambia además del color para no depender solo de él.
+ */
 export function mark(type, x, y, r = 0.62) {
   const a = ACTIONS[type];
-  const kind = a.shot || (a.rel ? 'foul' : type);
+  const kind = a?.shot || (a?.rel === 'won' ? 'foul' : type);
+  const triangle = `<path d="M${x} ${y - r * 1.1}L${x + r * 1.1} ${y + r * 0.8}H${x - r * 1.1}Z"/>`;
+  const diamond = `<path d="M${x} ${y - r * 1.15}L${x + r * 1.15} ${y}L${x} ${y + r * 1.15}L${x - r * 1.15} ${y}Z"/>`;
+  const barred = `<circle cx="${x}" cy="${y}" r="${r * 0.9}"/><path d="M${x - r * 0.62} ${y - r * 0.62}L${x + r * 0.62} ${y + r * 0.62}"/>`;
   const shape = {
     goal: `<circle cx="${x}" cy="${y}" r="${r}"/>`,
     save: `<circle cx="${x}" cy="${y}" r="${r * 0.85}"/>`,
     out: `<path d="M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}"/>`,
-    block: `<path d="M${x} ${y - r * 1.15}L${x + r * 1.15} ${y}L${x} ${y + r * 1.15}L${x - r * 1.15} ${y}Z"/>`,
+    block: diamond, stop: diamond, foul: triangle, won: triangle, counter: barred, counterWon: barred,
     post: `<rect x="${x - r * 0.8}" y="${y - r * 0.8}" width="${r * 1.6}" height="${r * 1.6}"/>`,
-    foul: `<path d="M${x} ${y - r * 1.1}L${x + r * 1.1} ${y + r * 0.8}H${x - r * 1.1}Z"/>`,
     loss: `<path d="M${x - r} ${y - r * 0.5}L${x} ${y + r * 0.6}L${x + r} ${y - r * 0.5}"/>`,
     steal: `<path d="M${x - r} ${y + r * 0.5}L${x} ${y - r * 0.6}L${x + r} ${y + r * 0.5}"/>`,
   }[kind] || `<circle cx="${x}" cy="${y}" r="${r * 0.5}"/>`;
@@ -31,29 +36,33 @@ export function mark(type, x, y, r = 0.62) {
 }
 
 /** Marca con zona de toque amplia; `label` es lo que se lee al pasar o tocar. */
-const hit = (ev, x, y, label, size = 1) =>
-  `<g class="hit" data-act="mark" data-id="${ev.id}" tabindex="0" role="button" aria-label="${esc(label(ev))}"><title>${esc(label(ev))}</title><circle cx="${x}" cy="${y}" r="${1.3 * size}" class="touch"/>${mark(ev.type, x, y, 0.62 * size)}</g>`;
+const hit = (ev, x, y, label, size = 1, kind = ev.type) =>
+  `<g class="hit" data-act="mark" data-id="${ev.id}" tabindex="0" role="button" aria-label="${esc(label(ev))}"><title>${esc(label(ev))}</title><circle cx="${x}" cy="${y}" r="${1.3 * size}" class="touch"/>${mark(kind, x, y, 0.62 * size)}</g>`;
 
-/**
- * Campo entero, tal como se ve desde la grada.
- * names: nombres de los equipos; swapped: el equipo A defiende la portería de la derecha.
- */
-export function pool({ names, swapped = false, dot = null, dotType = 'goal', events = [], label = () => '', act = '' }) {
-  const left = swapped ? 1 : 0;
+/** Agua, líneas, corcheras y porterías. */
+function water() {
   const goal = (x, dir) => `<path class="goal" d="M${x} 8.42H${x - dir * 1.1}V11.58H${x}"/>`;
-  const side = (x, rot, team) => `<text class="side" transform="translate(${x} ${W / 2}) rotate(${rot})">Portería ${esc(names[team].slice(0, 18))}</text>`;
-  const p = flipPos(dot, swapped);
-  return `<svg class="pool" viewBox="-3 -0.9 ${L + 6} ${W + 1.8}" ${act ? `data-act="${act}"` : ''} role="img" aria-label="Campo de waterpolo">
-    <rect x="0" y="0" width="${L}" height="${W}" class="water"/>
+  return `<rect x="0" y="0" width="${L}" height="${W}" class="water"/>
     ${line(2, 0, 2, W, 'dash red')}${line(L - 2, 0, L - 2, W, 'dash red')}
     ${line(5, 0, 5, W, 'dash red')}${line(L - 5, 0, L - 5, W, 'dash red')}
     ${line(6, 0, 6, W, 'dash yellow')}${line(L - 6, 0, L - 6, W, 'dash yellow')}
     ${line(L / 2, 0, L / 2, W, 'dash white')}
     ${line(0, 0, 0, W, 'end')}${line(L, 0, L, W, 'end')}
-    ${rope(0)}${rope(W)}${goal(0, 1)}${goal(L, -1)}
+    ${rope(0)}${rope(W)}${goal(0, 1)}${goal(L, -1)}`;
+}
+
+/**
+ * Campo entero, tal como se ve desde la grada, para marcar el sitio de una acción.
+ * names: nombres de los equipos; swapped: el equipo A defiende la portería de la derecha.
+ */
+export function pool({ names, swapped = false, dot = null, dotType = 'goal', act = '' }) {
+  const left = swapped ? 1 : 0;
+  const side = (x, rot, team) => `<text class="side" transform="translate(${x} ${W / 2}) rotate(${rot})">Portería ${esc(names[team].slice(0, 18))}</text>`;
+  const p = flipPos(dot, swapped);
+  return `<svg class="pool" viewBox="-3 -0.9 ${L + 6} ${W + 1.8}" ${act ? `data-act="${act}"` : ''} role="img" aria-label="Campo de waterpolo">
+    ${water()}
     ${side(-1.75, -90, left)}${side(L + 1.75, 90, 1 - left)}
-    ${events.map((ev) => { const q = flipPos(ev.pos, swapped); return hit(ev, q.x * L, q.y * W, label); }).join('')}
-    ${p ? mark(dotType, p.x * L, p.y * W, 0.8) : ''}
+    ${p ? mark(dotType, p.x * L, p.y * W, 0.6) : ''}
   </svg>`;
 }
 
@@ -65,31 +74,65 @@ export function posFromEvent(svg, e, swapped) {
   return flipPos({ x: clamp01(pt.x / L), y: clamp01(pt.y / W) }, swapped);
 }
 
-const HALF = 12.5;
-/** Medio campo con la portería arriba, visto desde quien ataca. */
-export function halfPool({ shots, zones = null, label = () => '' }) {
-  const h = (y, cls) => line(0, y, W, y, cls);
-  let v = '';
-  for (const x of [0, W]) {
-    v += line(x, 0, x, HALF, 'rope green') + line(x, 0, x, 6, 'rope yellow') + line(x, 0, x, 2, 'rope red') + line(x, 4.75, x, 5.25, 'rope red');
-  }
+/** Marcas de la piscina completa. En verde agua, lo que sale bien; en naranja o rojo, lo que cuesta. */
+export const FIELD_MARKS = {
+  goal: 'Gol', save: 'Tiro parado', block: 'Tiro bloqueado', post: 'Al palo', out: 'Fuera',
+  won: 'Provoca expulsión o penalti', loss: 'Pierde balón', counter: 'Contrafalta',
+  steal: 'Roba balón', stop: 'Bloquea tiro', counterWon: 'Provoca contrafalta', foul: 'Expulsión o penalti hecho',
+};
+
+/**
+ * Piscina completa de las estadísticas, con el equipo atacando siempre a la derecha.
+ * items: los de `fieldItems`, de uno o varios partidos. zones: `shotZones` en vez de las marcas.
+ */
+export function fieldMap({ items = [], zones = null, label = () => '' }) {
   const max = zones ? Math.max(1, ...zones.map((z) => z.shots)) : 1;
+  const bands = [[L - 6, 6], [L / 2, L / 2 - 6], [0, L / 2]]; // [x, ancho] de cada franja de tiro
   const cells = zones ? zones.map((z, i) => {
-    const x = (i % 3) * (W / 3);
-    const y = i < 3 ? 0 : 6;
-    const height = i < 3 ? 6 : HALF - 6;
-    return `<rect class="zone" x="${x + 0.12}" y="${y + 0.12}" width="${W / 3 - 0.24}" height="${height - 0.24}" fill-opacity="${z.shots ? 0.18 + 0.6 * (z.shots / max) : 0}"/>
-      <text class="zone-n" x="${x + W / 6}" y="${y + height / 2 + 0.2}">${z.goals}/${z.shots}</text>
-      <text class="zone-p" x="${x + W / 6}" y="${y + height / 2 + 1.7}">${z.shots ? `${Math.round((100 * z.goals) / z.shots)}%` : ''}</text>`;
+    const [x, w] = bands[Math.floor(i / 3)];
+    const y = (i % 3) * (W / 3);
+    return `<rect class="zone" x="${x + 0.12}" y="${y + 0.12}" width="${w - 0.24}" height="${W / 3 - 0.24}" fill-opacity="${z.shots ? 0.18 + 0.6 * (z.shots / max) : 0}"/>${z.shots ? `
+      <text class="zone-n" x="${x + w / 2}" y="${y + W / 6 + 0.2}">${z.goals}/${z.shots}</text>
+      <text class="zone-p" x="${x + w / 2}" y="${y + W / 6 + 1.8}">${Math.round((100 * z.goals) / z.shots)}%</text>` : ''}`;
   }).join('') : '';
-  const dots = zones ? '' : shots.map((ev) => {
-    const p = attackPos(ev);
-    return hit(ev, p.s * W, Math.min(p.d, HALF - 0.4), label);
-  }).join('');
-  return `<svg class="pool half" viewBox="-0.6 -1.6 ${W + 1.2} ${HALF + 1.8}" role="group" aria-label="Mapa de tiros, con la portería arriba">
-    <rect x="0" y="0" width="${W}" height="${HALF}" class="water"/>
-    ${h(2, 'dash red')}${h(5, 'dash red')}${h(6, 'dash yellow')}${h(HALF, 'dash white')}${h(0, 'end')}${v}
-    <path class="goal" d="M8.42 0V-1.1H11.58V0"/>${cells}${dots}</svg>`;
+  const placed = zones ? [] : items.filter((it) => it.pos);
+  const thin = placed.length > 250 ? 'many' : placed.length > 90 ? 'some' : '';
+  return `<svg class="pool full ${thin}" viewBox="-1.4 -0.4 ${L + 2.8} ${W + 0.8}" role="group" aria-label="Piscina completa. El equipo defiende a la izquierda y ataca a la derecha">
+    ${water()}${cells}${placed.map((it) => hit(it.ev, it.pos.x * L, it.pos.y * W, () => label(it), 0.8, it.mark)).join('')}</svg>`;
+}
+
+const DETAILS = {
+  attack: [['shot', 'Tiros'], ['won', 'Expulsiones y penaltis provocados'], ['loss', 'Balones perdidos'], ['counter', 'Contrafaltas']],
+  defence: [['steal', 'Balones robados'], ['stop', 'Tiros bloqueados'], ['counterWon', 'Contrafaltas provocadas'], ['foul', 'Expulsiones y penaltis hechos'], ['against', 'Tiros del rival']],
+};
+export const markKey = (mk, text = FIELD_MARKS[mk]) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(mk, 0, 0, 0.7)}</svg>${text}</span>`;
+
+/**
+ * Piscina completa con sus filtros, su leyenda y la jugada tocada.
+ * side: '', 'attack' o 'defence'. what: '' o uno de los grupos de DETAILS.
+ */
+export function fieldPanel({ items, side = '', what = '', zones = false, picked = null, note = () => '', label }) {
+  const shown = items.filter((it) => (what ? it.group === what : side ? it.side === side : it.side !== 'rival'));
+  const placed = shown.filter((it) => it.pos);
+  const count = (g) => items.filter((it) => it.group === g).length;
+  const options = (side ? [side] : ['attack', 'defence']).flatMap((k) => DETAILS[k]).filter(([g]) => g === what || count(g));
+  const shots = what === 'shot' || what === 'against';
+  const byZone = zones && what === 'shot';
+  const goals = shown.filter((it) => it.mark === 'goal').length;
+  const n = shown.length;
+  const left = n - placed.length;
+  const pick = !byZone && placed.find((it) => it.ev.id === picked);
+  const lead = shots ? `<b>${goals}</b> ${goals === 1 ? 'gol' : 'goles'} de <b>${n}</b> ${n === 1 ? 'tiro' : 'tiros'} (${n ? `${Math.round((100 * goals) / n)}%` : '–'})`
+    : `<b>${n}</b> ${n === 1 ? 'acción' : 'acciones'}${side || what ? '' : `: ${items.filter((it) => it.side === 'attack').length} en ataque y ${items.filter((it) => it.side === 'defence').length} en defensa`}`;
+  return `<div class="filters">${seg('side', [['', 'Todo'], ['attack', 'Ataque'], ['defence', 'Defensa']], side, 'Ataque o defensa')}
+      <select name="what" aria-label="Qué acciones se ven"><option value="">Todas las acciones</option>${options.map(([g, l]) => `<option value="${g}" ${g === what ? 'selected' : ''}>${l} (${count(g)})</option>`).join('')}</select>
+      ${what === 'shot' ? zonePick(zones) : ''}</div>
+    <p class="lead">${lead}</p>
+    <div class="ends"><span>Defiende</span><span>Ataca hacia aquí</span></div>
+    ${fieldMap({ items: placed, zones: byZone ? shotZones(placed.map((it) => it.ev)) : null, label })}
+    <div class="legend">${byZone ? 'Goles y tiros por zona: dentro de los 6 metros, hasta medio campo y desde campo propio.' : Object.keys(FIELD_MARKS).filter((k) => placed.some((it) => it.mark === k)).map((k) => markKey(k)).join('')}</div>
+    ${pick ? note(pick) : ''}
+    <p class="hint">${placed.length && !byZone ? 'Toca una marca para ver la jugada. ' : ''}${left ? `${left} sin sitio marcado${shown.some((it) => ACTIONS[it.ev.type].penalty) ? ' (los penaltis no lo piden)' : ''}.` : ''}</p>`;
 }
 
 // Portería reglamentaria: 3 m de ancho y 0,90 m de alto. Aquí se dibuja en decímetros.

@@ -5,10 +5,10 @@ import { ACTIONS, attackPos, fieldItems, keeperAt, keeperOf, pct, score, shotZon
 import { shootoutScore } from './rules.js';
 import { careers, shotsOf, sortedPeople, sum } from './squad.js';
 import { DEMO_ID } from './demo.js';
-import { FIELD_MARKS, fieldMap, goalView, mark } from './pool.js';
+import { FIELD_MARKS, fieldMap, goalView, mark, markKey } from './pool.js';
 import { esc } from './ui.js';
 
-const LAST = 8; // partidos que caben en los gráficos y en la tabla
+const LAST = 7; // partidos que caben en los gráficos y en la tabla
 const ROWS = 30; // jugadores por página en el resumen del equipo
 const perc = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 const f1 = (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -50,7 +50,7 @@ const head = ({ kind, title, sub, cap = null, keeper = false, small = false }) =
   ${cap === null ? '' : `<div class="num ${keeper ? 'gk' : ''}" data-shape="hex"><b>${cap}</b><small>gorro</small></div>`}</header>`;
 const foot = (demo) => `<footer><span>WASP Estadísticas</span>${demo ? '<span class="demo">Demo: jugadores, partidos y datos inventados</span>' : ''}<span class="pn"></span></footer>`;
 const sheetHtml = (header, body, demo) => `<section class="pg">${header}<main>${body}</main>${foot(demo)}</section>`;
-const tilesHtml = (list) => `<div class="tiles">${list.map(([v, l, x]) => `<div><b>${v}</b><span>${l}</span>${x ? `<small>${x}</small>` : ''}</div>`).join('')}</div>`;
+const tilesHtml = (list) => `<div class="tiles">${list.map(([v, l, x]) => `<div><b${String(v).length > 6 ? ' class="long"' : ''}>${v}</b><span>${l}</span>${x ? `<small>${x}</small>` : ''}</div>`).join('')}</div>`;
 const highlights = (list) => `<div class="hi" data-shape="cut">${list.map(([t, x]) => `<div><h3>${t}</h3><p>${x}</p></div>`).join('')}</div>`;
 const lastNote = (n) => (n > LAST ? ` <small>Últimos ${LAST} de ${n}</small>` : '');
 /** Una columna por partido: lo bueno abajo, en oscuro, y el resto encima. */
@@ -71,14 +71,11 @@ const goalParts = (events, key) => {
 /** Mapa del campo con la leyenda de lo que sale en él. */
 function field(title, items, empty) {
   const placed = items.filter((x) => x.pos);
-  const kinds = new Map();
-  for (const x of placed) kinds.set(x.mark, { n: (kinds.get(x.mark)?.n || 0) + 1 });
   const missing = items.length - placed.length;
-  return `<section><h2>${title}</h2>${fieldMap({ items: placed, label: () => '' })}
-    <div class="legend">${[...kinds].map(([k, { n }]) => `<span><svg viewBox="-1 -1 2 2">${markOf(k)}</svg>${FIELD_MARKS[k]} (${n})</span>`).join('')}</div>
+  return `<section><h2>${title}</h2>${fieldMap({ items: placed, })}
+    <div class="legend">${Object.keys(FIELD_MARKS).map((k) => [k, placed.filter((x) => x.mark === k).length]).filter(([, n]) => n).map(([k, n]) => markKey(k, `${FIELD_MARKS[k]} (${n})`)).join('')}</div>
     ${!items.length ? `<p class="note">${empty}</p>` : missing ? `<p class="note">${missing} sin sitio en el campo${items.some((x) => ACTIONS[x.ev.type].penalty) ? ', penaltis incluidos' : ''}.</p>` : ''}</section>`;
 }
-const markOf = (k) => mark(k, 0, 0, 0.7);
 const meeting = `<section class="talk"><h2>Para la reunión</h2><div>${['Qué hace bien', 'Qué va a trabajar', 'Objetivo y fecha'].map((t) => `<div><h3>${t}</h3><hr><hr><hr></div>`).join('')}</div></section>`;
 const table = (cols, rows, total = null) => `<table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => tr(r)).join('')}</tbody>${total ? `<tfoot>${tr(total)}</tfoot>` : ''}</table>`;
 const tr = ([h, ...cells], cls = '') => `<tr class="${cls}"><th>${h}</th>${cells.map((v) => `<td class="${v === 0 ? 'z' : ''}">${v}</td>`).join('')}</tr>`;
@@ -88,7 +85,7 @@ const NOTE = 'G: ganado. E: empatado. P: perdido.';
 
 /* ---------- Jugador de campo ---------- */
 
-const ZONES = ['cerca por la izquierda', 'cerca por el centro', 'cerca por la derecha', 'lejos por la izquierda', 'lejos por el centro', 'lejos por la derecha'];
+const ZONES = ['de cerca por la izquierda', 'de cerca por el centro', 'de cerca por la derecha', 'de lejos por la izquierda', 'de lejos por el centro', 'de lejos por la derecha', 'desde su campo por la izquierda', 'desde su campo por el centro', 'desde su campo por la derecha'];
 const PER_MATCH = [['Goles', 'goals'], ['Tiros', 'shots'], ['Expulsiones provocadas', 'exclWon'], ['Balones robados', 'steal'], ['Tiros bloqueados', 'blocks'], ['Contrafaltas provocadas', 'counterWon']];
 const LESS = [['Balones perdidos', 'loss'], ['Contrafaltas', 'counter'], ['Expulsiones recibidas', 'excl']];
 const COLS = [['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => pct(s.goals, s.shots)], ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Hace contraf.', (s) => s.counter],
@@ -129,8 +126,7 @@ function playerPages(team, p, rows, others, demo) {
   const shotItems = items.filter((x) => x.side === 'attack' && ACTIONS[x.ev.type].shot);
   const def = items.filter((x) => x.side === 'defence');
   const aimed = shots.filter((e) => e.spot);
-  pages.push(sheetHtml(header(true), `<div class="duo">${field('Desde dónde tira', shotItems, 'Sin tiros apuntados.')}${field('Dónde defiende', def, 'Sin acciones de defensa apuntadas.')}</div>
-    <p class="note dir">Ataca siempre hacia la derecha y defiende la portería de la izquierda.</p>
+  pages.push(sheetHtml(header(true), `<div class="duo">${field('Desde dónde tira <small>Ataca hacia la derecha</small>', shotItems, 'Sin tiros apuntados.')}${field('Dónde defiende <small>Su portería, a la izquierda</small>', def, 'Sin acciones de defensa apuntadas.')}</div>
     ${aimed.length ? `<div class="duo">${goalParts(aimed, 'goals').join('')}</div>` : ''}
     <section><h2>Partido a partido <small>${NOTE}</small>${lastNote(n)}</h2>${table(['Partido', 'Resultado', ...COLS.map(([l]) => l)], rows.slice(-LAST).map((r) => [matchHead(r), resultText(r), ...COLS.map(([, f]) => f(r.s))]), [totalName(n), '', ...COLS.map(([, f]) => f(s))])}</section>${meeting}`, demo));
   return pages;
