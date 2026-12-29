@@ -241,7 +241,7 @@ export function liveView(m, { render, go }) {
     action: (el) => {
       const mirror = Boolean(el.dataset.mirror);
       const a = ACTIONS[el.dataset.type];
-      record(el.dataset.type, mirror, mirror ? el.textContent.trim() : a.short || a.label);
+      record(el.dataset.type, mirror, mirror ? el.getAttribute('aria-label') : a.short || a.label);
     },
     keeper: () => {
       const { team, player, period, t } = sel;

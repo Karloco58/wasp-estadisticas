@@ -51,6 +51,16 @@ test('un tiro parado suma al jugador y al portero que estaba en ese momento', ()
   assert.equal(me.shots, 3); assert.equal(me.goals, 1); assert.equal(me.saved, 2); assert.equal(me.penShots, 1);
 });
 
+test('un gol recibido apuntado desde el portero sube al rival y cuenta como encajado', () => {
+  const m = match({ only: 0 });
+  const mirror = M.BUTTONS.keeper.filter((b) => M.ACTIONS[b.type].shot === 'goal');
+  assert.deepEqual(mirror.map((b) => [b.type, b.mirror]), [['goal', true], ['penGoal', true]]);
+  for (const b of mirror) M.addEvent(m, { type: b.type, team: 1, player: null });
+  assert.deepEqual(M.score(m), [0, 2]);
+  assert.equal(M.stats(m).keepers[0].get(p(m, 0, 1)).conceded, 2);
+  assert.equal(M.stats(m).teams[1].penGoals, 1);
+});
+
 test('exclusiones y penaltis provocados van con quien los provoca', () => {
   const m = match();
   M.addEvent(m, { type: 'excl', team: 1, player: p(m, 1, 4), rel: p(m, 0, 9) });

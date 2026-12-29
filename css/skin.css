@@ -291,8 +291,11 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 .ends { max-width: max(93vh, 440px); margin: 0 auto; display: flex; justify-content: space-between; color: var(--mute); font-size: .9rem; padding-bottom: 4px; } .ends span:first-child::before { content: "← "; } .ends span:last-child::after { content: " →"; }
 .map > .filters + .lead { margin-top: 4px; }
 .tb.own td { text-align: right; } .card > .tb.own + h2 { margin-top: 18px; font-size: 1.2rem; }
-/* El portero tiene siete botones de defensa: en pantallas bajas el texto manda sobre el dibujo. */
-@media (max-height: 325px), (max-height: 660px) and (orientation: portrait) { .group .acts { gap: 3px; } .gk-acts .defence .act .ico { display: none; } }
+/* El portero tiene más botones que nadie: en pantallas bajas el texto manda sobre el dibujo. */
+@media (max-height: 325px), (max-height: 660px) and (orientation: portrait) { .group .acts { gap: 3px; } .gk-acts .act .ico { display: none; } }
+/* El portero, al revés que los demás: la defensa es la columna ancha. */
+.groups.gk-acts { grid-template-columns: 2fr 3fr; } .gk-acts .group.attack .acts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gk-acts .group.defence .acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gk-acts .group.attack .act:last-child { grid-column: auto; }
 #new > label { align-content: start; } #new details label.check { min-height: 44px; }
 /* Federado: reloj parado solo y tanda de penaltis */
 .core .play.halted { animation: halted .8s ease-in-out infinite alternate; } @keyframes halted { to { background: var(--gold); color: #1c1500; } }

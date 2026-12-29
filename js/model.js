@@ -55,6 +55,8 @@ export const BUTTONS = {
   ],
   keeper: [
     { type: 'save', mirror: true, label: 'Parada', icon: 'hand-palm', main: true },
+    { type: 'goal', mirror: true, label: 'Gol recibido', icon: 'volleyball', tone: 'foul' },
+    { type: 'penGoal', mirror: true, label: 'Gol de penalti', full: 'Gol de penalti recibido', icon: 'volleyball', tone: 'foul' },
     { type: 'penSave', mirror: true, label: 'Para penalti', icon: 'hand-palm' },
   ],
   shot: [
