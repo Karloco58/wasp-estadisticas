@@ -36,7 +36,7 @@ export function statsView(m, { render, go }) {
       ['Ataque', [['Goles', s.goals], ['Tiros', s.shots], ['Efectividad en el tiro', pct(s.goals, s.shots)], ['Goles de penalti', `${s.penGoals}/${s.penShots}`], ['Se los paran', s.saved], ['Se los bloquean', s.blocked], ['Al palo', s.post], ['Fuera', s.out],
         ['Expulsiones provocadas', s.exclWon], ['Penaltis provocados', s.penWon], ['Balones perdidos', s.loss], ['Contrafaltas', s.counter]]],
       ['Defensa', [['Balones robados', s.steal], ['Tiros bloqueados', s.blocks], ['Contrafaltas provocadas', s.counterWon], [`Expulsiones de ${rulesOf(m).exclusion} s`, s.excl], ['Penaltis hechos', s.penFoul], ['Exp. definitivas', s.definitive]]],
-      ['Portería', [['Paradas', k.saves], ['Goles recibidos', k.conceded], ['Acierto del portero', pct(k.saves, k.saves + k.conceded)], ['Penaltis parados', k.penSaves]]],
+      ['Portería', [['Paradas', k.saves], ['Goles recibidos', k.conceded], ['% de paradas', pct(k.saves, k.saves + k.conceded)], ['Penaltis parados', k.penSaves]]],
     ];
     const table = ([title, rows]) => `<h2>${title}</h2><table class="tb own"><tbody>${rows.map(([l, v]) => `<tr><th>${l}</th><td class="${v === 0 || v === '–' ? 'z' : ''}">${v}</td></tr>`).join('')}</tbody></table>`;
     return `<div class="duo"><section class="card">${table(groups[0])}</section><section class="card">${table(groups[1])}${table(groups[2])}</section></div>`;
@@ -51,7 +51,7 @@ export function statsView(m, { render, go }) {
       ['Goles', a.goals, b.goals], ['Tiros', a.shots, b.shots],
       ['Efectividad en el tiro', pct(a.goals, a.shots), pct(b.goals, b.shots), a.shots ? a.goals / a.shots : 0, b.shots ? b.goals / b.shots : 0, 1],
       ['Paradas', saves[0], saves[1]],
-      ['Acierto del portero', pct(saves[0], received[0]), pct(saves[1], received[1]), received[0] ? saves[0] / received[0] : 0, received[1] ? saves[1] / received[1] : 0, 1],
+      ['% de paradas', pct(saves[0], received[0]), pct(saves[1], received[1]), received[0] ? saves[0] / received[0] : 0, received[1] ? saves[1] / received[1] : 0, 1],
       ['Tiros al palo', a.post, b.post], ['Tiros fuera', a.out, b.out], ['Tiros bloqueados al rival', a.blocks, b.blocks],
       ['Goles de penalti', `${a.penGoals}/${a.penShots}`, `${b.penGoals}/${b.penShots}`, a.penGoals, b.penGoals],
       [`Expulsiones de ${rulesOf(m).exclusion} s`, a.excl, b.excl], ['Penaltis hechos', a.penFoul, b.penFoul],

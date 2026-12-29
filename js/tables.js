@@ -22,6 +22,6 @@ export function statsTable(rows, leads = [], key = 'players') {
 }
 
 export function keeperTable(rows) {
-  return `<div class="scroll-x"><table class="tb"><thead><tr><th></th><th>Paradas</th><th>Goles recibidos</th><th>Acierto</th><th>Penaltis parados</th></tr></thead><tbody>
+  return `<div class="scroll-x"><table class="tb"><thead><tr><th></th><th>Paradas</th><th>Goles recibidos</th><th>% de paradas</th><th>Penaltis parados</th></tr></thead><tbody>
     ${rows.map(({ head, k }) => `<tr><th>${head}</th><td>${k.saves}</td><td>${k.conceded}</td><td><b>${pct(k.saves, k.saves + k.conceded)}</b></td><td>${k.penSaves}</td></tr>`).join('')}</tbody></table></div>`;
 }

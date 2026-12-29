@@ -233,9 +233,9 @@ export const segment = (act, list, value, label) => `<div class="seg" role="grou
 /** Tabla con los porteros comparados. rows: [{ name, shots }] */
 export function compareTable(rows) {
   const line = (head, r) => `<tr><th>${head}</th><td><b>${percent(r)}</b></td><td>${r.save} <small>de ${r.target}</small></td><td>${r.goal}</td><td class="${r.out ? '' : 'z'}">${r.out}</td><td class="${r.post ? '' : 'z'}">${r.post}</td></tr>`;
-  return `<div class="scroll-x"><table class="tb compare"><thead><tr><th></th><th>Acierto</th><th>Paradas</th><th>Goles</th><th>Fuera</th><th>Palo</th></tr></thead><tbody>
+  return `<div class="scroll-x"><table class="tb compare"><thead><tr><th></th><th>% de paradas</th><th>Paradas</th><th>Goles</th><th>Fuera</th><th>Palo</th></tr></thead><tbody>
     ${rows.map((r) => line(esc(r.name), tally(r.shots))).join('')}${rows.length > 1 ? line('Total', tally(rows.flatMap((r) => r.shots))) : ''}</tbody></table></div>
-    <p class="hint">El acierto cuenta solo los tiros a puerta: los de fuera y al palo van aparte.</p>`;
+    <p class="hint">El % de paradas cuenta solo los tiros a puerta: los de fuera y al palo van aparte.</p>`;
 }
 
 /** Portería con los tiros y, en palabras, dónde para más y dónde le meten más. */
@@ -328,7 +328,7 @@ export function trainingStats(t, { render, go }) {
 
 const MAX_LINES = 5; // tantas como colores que se distinguen bien
 
-/** Líneas de acierto. columns: [{ label, title }]; series: [{ n: color, name, on, values: [número o null] }] */
+/** Líneas del % de paradas. columns: [{ label, title }]; series: [{ n: color, name, on, values: [número o null] }] */
 function lineChart(columns, series, point) {
   const count = columns.length;
   const W = Math.max(300, Math.min(1100, document.documentElement.clientWidth - 60), 60 + count * 14);
@@ -343,7 +343,7 @@ function lineChart(columns, series, point) {
   const over = ends.length ? Math.max(0, ends.at(-1).y - (H - bottom)) : 0;
   const every = Math.ceil(count / Math.max(1, Math.floor((W - left - right) / 58)));
   const wide = count === 1 ? 80 : x(1) - x(0);
-  return `<div class="legend lines">${series.map((s) => `<span class="s${s.n} ${s.on ? '' : 'dim'}"><i></i>${esc(s.name)}</span>`).join('')}</div><div class="scroll-x latest"><svg class="lines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Acierto de cada portero con el tiempo. Los datos están en la tabla de abajo.">
+  return `<div class="legend lines">${series.map((s) => `<span class="s${s.n} ${s.on ? '' : 'dim'}"><i></i>${esc(s.name)}</span>`).join('')}</div><div class="scroll-x latest"><svg class="lines" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Porcentaje de paradas de cada portero con el tiempo. Los datos están en la tabla de abajo.">
     ${[0, 25, 50, 75, 100].map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${left - 8}" y="${y(v) + 4}" class="ax end">${v}%</text>`).join('')}
     ${columns.map((c, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 8}" class="ax mid">${c.label}</text>`)).join('')}
     ${point === null ? '' : `<line x1="${x(point)}" x2="${x(point)}" y1="${top}" y2="${H - bottom}" class="cross"/>`}
@@ -409,7 +409,7 @@ export function evolutionView(path, { render, go }) {
     return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="home" aria-label="Volver">${icon('arrow-left')}</button><h1>Evolución <small>${all.length ? esc(groupName(inGroup()[0])) : 'entrenamientos'}</small></h1></header>
       <main class="stats">${all.length ? demoNote(inGroup()[0]) : ''}<div class="filters">${groups.length > 1 ? `<select name="group" aria-label="Equipo">${groups.map(([g, t]) => `<option value="${g}" ${g === group ? 'selected' : ''}>${esc(groupName(t))}</option>`).join('')}</select>` : ''}${segment('kind', Object.entries(KINDS), kind, 'Qué se tira')}${every.length > 1 ? segment('range', RANGES, range, 'Periodo') : ''}</div>
       ${sessions.length ? `${keepers.length > 1 ? `<div class="filters">${segment('who', [['', 'Todos'], ...keepers.map((k) => [k.key, k.name])], who, 'Portero')}</div>` : ''}
-        <section class="card"><h2>Acierto en ${stepName}</h2>${segment('step', STEPS, by, 'Juntar por')}
+        <section class="card"><h2>% de paradas en ${stepName}</h2>${segment('step', STEPS, by, 'Juntar por')}
           ${lineChart(cols, keepers.slice(0, MAX_LINES).map((k) => ({ n: k.n, name: k.name, on: !who || who === k.key, values: cols.map((c) => rateOf(of(c.sessions, k))) })), point)}
           ${point === null ? `<p class="hint">${cols.length > 1 ? 'Toca la gráfica para ver los datos de ese momento.' : 'La línea de cada portero saldrá cuando haya más de un punto.'}</p>` : `<p class="picked">${cols[point].title}: ${shown.map((k) => { const r = of(cols[point].sessions, k); return `${esc(k.name)} ${r.target ? `${percent(r)} (${r.save} de ${r.target})` : 'sin tiros a puerta'}`; }).join(', ')}.</p>`}
           ${keepers.length > MAX_LINES ? `<p class="hint">La gráfica enseña a los ${MAX_LINES} primeros. En las tablas están todos.</p>` : ''}</section>

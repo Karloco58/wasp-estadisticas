@@ -144,7 +144,7 @@ const METRICS = {
   exclWon: ['Expulsiones provocadas', (r) => r.s.exclWon], penWon: ['Penaltis provocados', (r) => r.s.penWon], loss: ['Balones perdidos', (r) => r.s.loss], counter: ['Contrafaltas', (r) => r.s.counter],
   steal: ['Balones robados', (r) => r.s.steal], counterWon: ['Contrafaltas provocadas', (r) => r.s.counterWon], blocks: ['Tiros bloqueados', (r) => r.s.blocks], excl: ['Veces expulsado', (r) => r.s.excl], penFoul: ['Penaltis hechos', (r) => r.s.penFoul],
   saves: ['Paradas', (r) => r.k.saves, true], conceded: ['Goles recibidos', (r) => r.k.conceded, true],
-  saveRate: ['Acierto del portero (%)', (r) => (r.k.saves + r.k.conceded ? Math.round((100 * r.k.saves) / (r.k.saves + r.k.conceded)) : null), true],
+  saveRate: ['% de paradas', (r) => (r.k.saves + r.k.conceded ? Math.round((100 * r.k.saves) / (r.k.saves + r.k.conceded)) : null), true],
 };
 
 export function playerView(team, id, { render, go }) {
