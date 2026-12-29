@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../js/model.js';
-import { advantages, byPeriod, fastGoals, powerOf } from '../js/power.js';
+import { advantages, byPeriod, fastGoals, powerGoals, powerOf } from '../js/power.js';
 import { demoMatch, seasonMatches } from '../js/demo.js';
 
 /** 'B excl 300 | A goal 290 | 2 A goal 470': parte opcional, equipo, acción y segundos que quedan. */
@@ -82,4 +82,23 @@ test('un partido de una versión anterior se abre igual y ya da sus superioridad
 test('efectividad por parte, y cuadra con el marcador en las demos', () => {
   assert.deepEqual(byPeriod([{ m: play('A goal 300 | A out 200 | 2 A save 100 | 2 B goal 90'), i: 0 }]), [{ goals: 1, shots: 2 }, { goals: 0, shots: 1 }, { goals: 0, shots: 0 }, { goals: 0, shots: 0 }]);
   for (const m of [demoMatch(), ...seasonMatches()]) assert.deepEqual(byPeriod([{ m, i: 0 }]).map((x) => x.goals), [1, 2, 3, 4].map((p) => M.score(m, p)[0]));
+});
+test('el gol en superioridad se marca en la lista, y en inferioridad si lo recibe quien se sigue', () => {
+  const tags = (m, own) => m.events.map((e) => powerGoals(m, own).get(e) || '');
+  // El ejemplo de Carlos: cuatro goles y la expulsión a 7:59, y gol a 7:52.
+  const his = play('A goal 479 6 | A goal 479 7 | A goal 479 11 | A goal 479 6 | B excl 479 | A goal 472 11');
+  assert.deepEqual(tags(his, 0), ['', '', '', '', '', 'superioridad']);
+  assert.deepEqual(powerOf([{ m: his, i: 0 }]).up, { n: 1, goals: 1, pens: 0 });
+  assert.deepEqual(tags(play('A excl 300 | B goal 290'), 0), ['', 'inferioridad']);
+  assert.deepEqual(tags(play('A excl 300 | B goal 290'), null), ['', 'superioridad']);
+  assert.deepEqual(tags(play('B excl 300 | A penGoal 290'), 0), ['', '']);
+});
+test('la marca del gol sigue lo corregido a mano', () => {
+  const m = play('B excl 300 | A goal 290');
+  m.events[0].adv = 'none';
+  assert.equal(powerGoals(m, 0).size, 0);
+  const late = play('B excl 300 | A goal 279');
+  assert.equal(powerGoals(late, 0).size, 0);
+  late.events[0].adv = 'goal';
+  assert.equal(powerGoals(late, 0).get(late.events[1]), 'superioridad');
 });

@@ -29,15 +29,16 @@ export function eventText(m, ev) {
   return text;
 }
 
-export function eventRow(m, ev) {
+/** `power`: 'superioridad' o 'inferioridad' si el gol llega así (powerGoals). */
+export function eventRow(m, ev, power = '') {
   const a = ACTIONS[ev.type];
   let extra = '';
   if (a.rel && ev.rel) extra = `<small>${a.rel === 'block' ? 'bloquea' : 'provoca'}</small>${capOf(m, 1 - ev.team, ev.rel, ev)}`;
   else if (a.shot === 'save') extra = `<small>para</small>${capOf(m, 1 - ev.team, keeperOf(m, ev), ev)}`;
   if (ev.assist) extra = `<small>pase</small>${capOf(m, ev.team, ev.assist, ev)}`;
-  return `<li><button type="button" class="ev ${a.tone}" data-act="edit" data-id="${ev.id}" aria-label="Editar: ${esc(eventText(m, ev))}">
+  return `<li><button type="button" class="ev ${a.tone}" data-act="edit" data-id="${ev.id}" aria-label="Editar: ${esc(eventText(m, ev))}${power ? `. Gol en ${power}` : ''}">
     <span class="ev-t">${ev.period}ª ${fmtTime(ev.t)}</span>
     ${a.team ? cap(ev.team, '') : capOf(m, ev.team, ev.player, ev)}
-    <span class="ev-l">${icon(a.icon)}<span>${esc(a.short || a.label)}${ev.fast ? ' <em>contraataque</em>' : ''}${ev.note ? ` <em>${esc(ev.note)}</em>` : ''}</span></span>
+    <span class="ev-l">${icon(a.icon)}<span>${esc(a.short || a.label)}${ev.fast || power ? ` <em class="how">${[power && `<b>${power}</b>`, ev.fast && 'contraataque'].filter(Boolean).join(', ')}</em>` : ''}${ev.note ? ` <em>${esc(ev.note)}</em>` : ''}</span></span>
     <span class="ev-x">${extra}${ev.pos ? icon('map-pin') : ''}</span></button></li>`;
 }

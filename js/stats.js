@@ -6,7 +6,7 @@ import { saveMatch } from './store.js';
 import { shareMatch } from './share.js';
 import { editEvent, editSettings } from './edit.js';
 import { cap, capOf, eventRow, eventText, playerLabel } from './parts.js';
-import { ENDS, advantages, byPeriod, fastGoals, powerOf } from './power.js';
+import { ENDS, advantages, byPeriod, fastGoals, powerGoals, powerOf } from './power.js';
 import { POWER_NOTE, keeperTable, periodTable, powerTable, statsTable } from './tables.js';
 import { fieldPanel, goalPanel, zonePick } from './pool.js';
 import { shootoutCard } from './shootout.js';
@@ -120,12 +120,17 @@ export function statsView(m, { render, go }) {
         <p class="hint">Vista de frente, como la ve quien tira. ${mine.length - placed.length ? `${mine.length - placed.length} sin sitio marcado.` : ''}</p></section>`;
   }
 
+  function log() {
+    const power = powerGoals(m, onlyTeam(m));
+    return `<ol class="log">${sortedEvents(m).map((e) => eventRow(m, e, power.get(e))).join('')}</ol>`;
+  }
+
   function html() {
     const st = stats(m);
     team = onlyTeam(m) ?? team;
     const [a, b] = score(m);
     const body = { resumen: () => summary(st), jugadores: () => playersTab(st), campo: fieldTab, porteria: goalTab,
-      acciones: () => `<section class="card"><h2>Todas las acciones</h2>${m.events.length ? `<ol class="log">${sortedEvents(m).map((e) => eventRow(m, e)).join('')}</ol>` : '<p class="hint">Aún no hay acciones.</p>'}</section>` }[tab]();
+      acciones: () => `<section class="card"><h2>Todas las acciones</h2>${m.events.length ? log() : '<p class="hint">Aún no hay acciones.</p>'}</section>` }[tab]();
     return `<div class="page"><header class="bar">
         <button type="button" class="ghost sq" data-act="home" aria-label="Volver a los partidos">${icon('arrow-left')}</button>
         <div class="score"><span class="tn">${esc(names[0])}</span><b>${a}<i>-</i>${b}${m.shootout.length ? `<small class="pens">${shootoutText(m)}</small>` : ''}</b><span class="tn">${esc(names[1])}</span></div>

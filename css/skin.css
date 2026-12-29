@@ -346,3 +346,6 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 .card > h2.next { margin-top: 18px; } .by-part td small { display: block; color: var(--mute); font: 500 .8rem Barlow, sans-serif; white-space: nowrap; }
 .power thead th { white-space: normal; } .powers .ev { width: 100%; grid-template-columns: 62px minmax(0, 1fr) auto auto; gap: 10px; min-height: 44px; } .powers small { color: var(--mute); }
 .by-part th, .by-part td { padding-left: 4px; padding-right: 4px; }
+/* Cómo llega el gol: superioridad, inferioridad o contraataque */
+.ev-l .how b { color: var(--aqua); font-weight: 600; font-style: normal; }
+@media (max-width: 640px) and (orientation: portrait) { .ev-l .how { display: block; font-size: .8rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; } }

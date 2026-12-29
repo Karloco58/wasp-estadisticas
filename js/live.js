@@ -2,10 +2,11 @@
 import { stayAwake } from './awake.js';
 import {
   ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod, isPlayGoal,
-  keeperAt, remaining, score, sortedEvents, startClock, stopClock, teamName,
+  keeperAt, onlyTeam, remaining, score, sortedEvents, startClock, stopClock, teamName,
 } from './model.js';
 import { saveMatch } from './store.js';
 import { cap, eventRow, playerLabel } from './parts.js';
+import { powerGoals } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { editClock, editEvent, editSettings } from './edit.js';
 import { keeperIds, rulesOf, stopsClock } from './rules.js';
@@ -112,9 +113,10 @@ export function liveView(m, { render, go }) {
         <div class="acts pause">${[0, 1].map((i) => `<button type="button" class="act" data-act="timeout" data-team="${i}">${cap(i, '')}<span>${esc(teamName(m, i))}</span></button>`).join('')}</div></section>`;
     }
     const list = sortedEvents(m).reverse();
+    const power = powerGoals(m, onlyTeam(m));
     return `<section class="centre"><div class="msg"><p><b>Toca un gorro</b> <span>y la acción</span></p>
       <button type="button" class="ghost" data-act="pause">${icon('clock')}T. muerto</button></div>
-      ${list.length ? `<ol class="log" data-scroll="log">${list.map((ev) => eventRow(m, ev)).join('')}</ol>`
+      ${list.length ? `<ol class="log" data-scroll="log">${list.map((ev) => eventRow(m, ev, power.get(ev))).join('')}</ol>`
         : `<div class="empty"><img src="img/avispa.png" alt="" width="120"><p>Aquí irán saliendo las acciones. Toca cualquiera para corregirla.</p></div>`}</section>`;
   }
 

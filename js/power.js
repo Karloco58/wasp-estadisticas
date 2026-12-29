@@ -1,5 +1,5 @@
 // Superioridades e inferioridades, deducidas de las expulsiones y del reloj. Sin pantalla.
-import { ACTIONS, sortedEvents } from './model.js';
+import { ACTIONS, isPlayGoal, sortedEvents } from './model.js';
 import { rulesOf } from './rules.js';
 
 // Expulsiones que dejan al equipo con uno menos durante 18 o 20 s. Con agresión o sin sustitución
@@ -29,7 +29,7 @@ function ending(e, up) {
   return a.shot || ['loss', 'counter', 'steal', 'timeout'].includes(e.type) ? 'none' : null;
 }
 
-/** Lo que calcula la app: Map expulsión -> 'goal', 'pen', 'none' o 'skip'. */
+/** Lo que calcula la app: Map expulsión -> { end: 'goal', 'pen', 'none' o 'skip', by: la acción que la acaba }. */
 function guess(m, list) {
   const out = new Map();
   const taken = new Set(); // un gol cuenta en una sola superioridad, la última que empezó
@@ -41,16 +41,17 @@ function guess(m, list) {
     const near = (e) => e !== x && isExclusion(e.type) && Math.abs(elapsed(m, x, e)) <= TOGETHER;
     // La tercera falta puede estar apuntada dos veces: como expulsión y como definitiva.
     const twice = x.type !== 'excl' && x.player && list.some((e) => near(e) && e.type === 'excl' && e.team === x.team && e.player === x.player);
-    if (!SHORT.has(x.type) || twice || list.some((e) => near(e) && e.team === up)) { out.set(x, 'skip'); continue; }
+    if (!SHORT.has(x.type) || twice || list.some((e) => near(e) && e.team === up)) { out.set(x, { end: 'skip' }); continue; }
     let end = 'none';
+    let by = null;
     for (const e of list.slice(i + 1)) {
       if (elapsed(m, x, e) > span) break;
       const how = ending(e, up);
       if (!how) continue;
-      if (how !== 'none' && !taken.has(e)) { taken.add(e); end = how; }
+      if (how !== 'none' && !taken.has(e)) { taken.add(e); end = how; by = e; }
       break;
     }
-    out.set(x, end);
+    out.set(x, { end, by });
   }
   return out;
 }
@@ -59,7 +60,23 @@ function guess(m, list) {
 export function advantages(m) {
   const list = sortedEvents(m);
   const auto = guess(m, list);
-  return list.filter((e) => auto.has(e)).map((ev) => ({ ev, up: 1 - ev.team, end: ev.adv || auto.get(ev), auto: auto.get(ev) }));
+  return list.filter((e) => auto.has(e)).map((ev) => ({ ev, up: 1 - ev.team, end: ev.adv || auto.get(ev).end, auto: auto.get(ev).end, by: auto.get(ev).by }));
+}
+
+/**
+ * Goles que llevan la marca en las listas: Map gol -> 'superioridad' o 'inferioridad'.
+ * `own` = equipo que se sigue, o null si son los dos (entonces se dice desde quien marca).
+ */
+export function powerGoals(m, own = null) {
+  const out = new Map();
+  const list = sortedEvents(m);
+  for (const { ev, up, end, auto, by } of advantages(m)) {
+    if (end !== 'goal') continue;
+    // Corregida a mano: es el siguiente gol de jugada de quien tenía uno más, si llega poco después.
+    const goal = auto === 'goal' ? by : list.slice(list.indexOf(ev) + 1).find((e) => e.team === up && isPlayGoal(e.type) && elapsed(m, ev, e) <= 60);
+    if (goal && !out.has(goal)) out.set(goal, own === null || own === up ? 'superioridad' : 'inferioridad');
+  }
+  return out;
 }
 
 const side = () => ({ n: 0, goals: 0, pens: 0 });
