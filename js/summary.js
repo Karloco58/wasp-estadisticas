@@ -1,6 +1,7 @@
 // Imagen con el resumen de un partido, para enviarla a quien no tiene la app.
 import { pct, playerOrder, score, stats, teamName } from './model.js';
 import { DEMO_ID } from './demo.js';
+import { shootoutText } from './rules.js';
 
 const W = 1080;
 const H = 1350;
@@ -80,6 +81,8 @@ export async function drawSummary(m) {
     text(goals[i], x, 440, { font: '800 170px Oxanium', align: 'center', color: goals[i] > goals[1 - i] ? C.aqua : C.ink });
   });
   text('-', W / 2, 420, { font: '800 110px Oxanium', align: 'center', color: C.mute });
+
+  if (m.shootout.length) text(shootoutText(m), W / 2, 468, { font: '600 30px Barlow', align: 'center', color: C.gold });
 
   // Goles por parte
   box(48, 482, W - 96, 116);

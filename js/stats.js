@@ -8,6 +8,8 @@ import { editEvent, editSettings } from './edit.js';
 import { cap, capOf, eventRow, eventText, playerLabel } from './parts.js';
 import { keeperTable, statsTable } from './tables.js';
 import { goalPanel, halfPool, mark, pool, zonePick } from './pool.js';
+import { shootoutCard } from './shootout.js';
+import { rulesOf, shootoutText } from './rules.js';
 import { esc, icon } from './ui.js';
 
 const TABS = [['resumen', 'Resumen'], ['jugadores', 'Jugadores'], ['campo', 'Campo'], ['porteria', 'Portería'], ['acciones', 'Acciones']];
@@ -46,14 +48,14 @@ export function statsView(m, { render, go }) {
       ['Acierto del portero', pct(saves[0], received[0]), pct(saves[1], received[1]), received[0] ? saves[0] / received[0] : 0, received[1] ? saves[1] / received[1] : 0, 1],
       ['Tiros al palo', a.post, b.post], ['Tiros fuera', a.out, b.out], ['Tiros bloqueados al rival', a.blocks, b.blocks],
       ['Goles de penalti', `${a.penGoals}/${a.penShots}`, `${b.penGoals}/${b.penShots}`, a.penGoals, b.penGoals],
-      ['Expulsiones de 20 s', a.excl, b.excl], ['Penaltis hechos', a.penFoul, b.penFoul],
+      [`Expulsiones de ${rulesOf(m).exclusion} s`, a.excl, b.excl], ['Penaltis hechos', a.penFoul, b.penFoul],
       ['Exp. definitivas', a.definitive, b.definitive],
       ['Balones robados', a.steal, b.steal], ['Balones perdidos', a.loss, b.loss], ['Contrafaltas', a.counter, b.counter],
     ];
     const bar = (v, max, side) => `<span class="bar-t ${side}"><i class="${side}" style="width:${max ? Math.round((100 * v) / max) : 0}%"></i></span>`;
     return `<section class="card"><h2>Goles por parte</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th>${Array.from({ length: m.periods }, (_, i) => `<th>${i + 1}ª</th>`).join('')}<th>Total</th></tr></thead>
         <tbody>${[0, 1].map((i) => `<tr><th>${cap(i, '')}${esc(names[i])}</th>${Array.from({ length: m.periods }, (_, p) => `<td>${score(m, p + 1)[i]}</td>`).join('')}<td><b>${score(m)[i]}</b></td></tr>`).join('')}</tbody></table></div></section>
-      <section class="card"><h2>Comparación</h2><div class="cmp"><div class="cmp-h"><span>${cap(0, '')}${esc(names[0])}</span><span>${esc(names[1])}${cap(1, '')}</span></div>
+      ${shootoutCard(m)}<section class="card"><h2>Comparación</h2><div class="cmp"><div class="cmp-h"><span>${cap(0, '')}${esc(names[0])}</span><span>${esc(names[1])}${cap(1, '')}</span></div>
         ${rows.map(([l, va, vb, na = va, nb = vb, max = Math.max(na, nb)]) => `<div class="cmp-r"><b>${va}</b>${bar(na, max, 'a')}<span>${l}</span>${bar(nb, max, 'b')}<b>${vb}</b></div>`).join('')}</div>
         ${m.only === null ? '' : `<p class="hint">Solo se han tomado datos completos de ${esc(names[m.only])}.</p>`}</section>`;
   }
@@ -112,7 +114,7 @@ export function statsView(m, { render, go }) {
       acciones: () => `<section class="card"><h2>Todas las acciones</h2>${m.events.length ? `<ol class="log">${sortedEvents(m).map((e) => eventRow(m, e)).join('')}</ol>` : '<p class="hint">Aún no hay acciones.</p>'}</section>` }[tab]();
     return `<div class="page"><header class="bar">
         <button type="button" class="ghost sq" data-act="home" aria-label="Volver a los partidos">${icon('arrow-left')}</button>
-        <div class="score"><span class="tn">${esc(names[0])}</span><b>${a}<i>-</i>${b}</b><span class="tn">${esc(names[1])}</span></div>
+        <div class="score"><span class="tn">${esc(names[0])}</span><b>${a}<i>-</i>${b}${m.shootout.length ? `<small class="pens">${shootoutText(m)}</small>` : ''}</b><span class="tn">${esc(names[1])}</span></div>
         <div class="tools"><button type="button" class="ghost sq" data-act="settings" aria-label="Ajustes del partido">${icon('gear-six')}</button>
         <button type="button" class="ghost" data-act="live">${icon('pencil-simple')}<span>Tomar datos</span></button>
         <button type="button" class="primary" data-act="share">${icon('share-network')}<span>Compartir partido</span></button></div></header>
@@ -123,6 +125,7 @@ export function statsView(m, { render, go }) {
   const acts = {
     home: () => go(''),
     live: () => go(`p/${m.id}`),
+    shootout: () => go(`p/${m.id}/penaltis`),
     share: () => shareMatch(m),
     players: () => go(`p/${m.id}/equipos`),
     settings: () => editSettings(m, () => { names[0] = teamName(m, 0); names[1] = teamName(m, 1); commit(); }),

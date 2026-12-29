@@ -76,16 +76,16 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 /* ---------- Partido ---------- */
 
-export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, now = Date.now() } = {}) {
+export function createMatch({ names = ['', ''], periods = 4, minutes = 8, only = null, field = true, goal = true, rules = 'amateur', now = Date.now() } = {}) {
   const teams = names.map((name) => {
     const players = Array.from({ length: MAX_CAPS }, (_, i) => ({ id: uid(), cap: i + 1, name: '', ref: null }));
     return { name: name.trim(), ref: null, players, keepers: [{ player: players[0].id, period: 1, t: minutes * 60 }] };
   });
   return {
     format: FORMAT, version: VERSION, id: uid(), createdAt: now, updatedAt: now, finished: false,
-    periods, periodSeconds: minutes * 60, only, field, goal, swapped: false,
+    rules, periods, periodSeconds: minutes * 60, only, field, goal, swapped: false,
     period: 1, clock: { running: false, remaining: minutes * 60, startedAt: 0 },
-    teams, events: [],
+    teams, events: [], shootout: [],
   };
 }
 
@@ -346,19 +346,23 @@ export function normalizeMatch(raw) {
         period: int(e.period, 1, periods, 1), t: int(e.t, 0, 5999, 0), at: int(e.at, 0, 1e14, 0), note: str(e.note, 200),
       };
     });
+  const shootout = (Array.isArray(raw.shootout) ? raw.shootout : []).slice(0, 200)
+    .filter((s) => s && (s.team === 0 || s.team === 1) && ['goal', 'save', 'out'].includes(s.result))
+    .map((s) => ({ team: s.team, player: has(s.team, s.player), result: s.result }));
   const now = Date.now();
   const c = raw.clock || {};
   return {
     format: FORMAT, version: VERSION, id: id(raw.id) || uid(),
     createdAt: int(raw.createdAt, 0, 1e14, now), updatedAt: int(raw.updatedAt, 0, 1e14, now), finished: raw.finished === true,
-    periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
+    // Los partidos de antes no lo dicen: son de amateur.
+    rules: raw.rules === 'federado' ? 'federado' : 'amateur', periods, periodSeconds, only: raw.only === 0 || raw.only === 1 ? raw.only : null,
     field: raw.field !== false, goal: raw.goal !== false, swapped: raw.swapped === true, period: int(raw.period, 1, periods, 1),
     clock: {
       running: c.running === true,
       remaining: Number.isFinite(c.remaining) ? clamp(c.remaining, 0, 5999) : periodSeconds,
       startedAt: int(c.startedAt, 0, 1e14, 0),
     },
-    teams, events,
+    teams, events, shootout,
   };
 }
 
