@@ -16,7 +16,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede serv
 - `js/training.js`: entrenamientos de porteros, sin pantalla. `js/coach.js`: sus pantallas. No se mezclan con los partidos.
 - `js/demo-training.js`: equipo WASP, sus porteros fijos y entrenamientos inventados de ejemplo.
 - `css/app.css`: estructura. `css/skin.css`: aspecto, con modo claro y oscuro (`js/theme.js`).
-- `js/demo.js`: partido de ejemplo que sale en cada dispositivo la primera vez.
+- `js/demo.js`: partidos de ejemplo que salen en cada dispositivo la primera vez. `js/demo-season.js`: lo apuntado en los cinco federados.
 - `sw.js`: copia sin conexión.
 
 Cada jugador tiene su propio identificador y el gorro es un dato del partido, para poder seguir a un jugador aunque cambie de número.

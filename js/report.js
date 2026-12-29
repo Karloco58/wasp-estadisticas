@@ -4,7 +4,7 @@
 import { ACTIONS, attackPos, fieldItems, keeperAt, keeperOf, pct, score, shotZones, spotZones, teamName } from './model.js';
 import { shootoutScore } from './rules.js';
 import { careers, shotsOf, sortedPeople, sum } from './squad.js';
-import { DEMO_ID } from './demo.js';
+import { isDemo } from './demo.js';
 import { FIELD_MARKS, fieldMap, goalView, mark, markKey } from './pool.js';
 import { esc } from './ui.js';
 
@@ -178,7 +178,7 @@ function keeperPages(team, p, raw, others, demo) {
 
 const numbered = (pages) => pages.map((h, i) => h.replace('<span class="pn"></span>', `<span>${i + 1} de ${pages.length}</span>`));
 
-const demoOnly = (sides) => sides.length > 0 && sides.every((x) => x.m.id === DEMO_ID);
+const demoOnly = (sides) => sides.length > 0 && sides.every((x) => isDemo(x.m));
 const active = (team, sides) => { const by = careers(team, sides); return { by, people: sortedPeople(team).filter((p) => by.get(p.id).length) }; };
 
 function personPages(team, p, sides, { by, people }) {

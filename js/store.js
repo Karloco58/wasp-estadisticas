@@ -4,7 +4,7 @@ import { normalizeMatch, remaining } from './model.js';
 import { normalizeTeam, sidesOf } from './squad.js';
 import { normalizeTraining } from './training.js';
 import { WASP_TEAM, demoTrainings, waspTeam } from './demo-training.js';
-import { DEMO_ID, DEMO_TEAMS, demoMatch, demoTeams, isPristineDemo, linkDemo, unusedDemoTeams } from './demo.js';
+import { DEMO_ID, DEMO_TEAMS, SEASON_IDS, demoMatch, demoTeams, isDemo, isPristineDemo, linkDemo, seasonMatches, unusedDemoTeams } from './demo.js';
 
 const PREFIX = 'wasp:partido:';
 let onError = () => {};
@@ -55,8 +55,8 @@ export function listMatches() {
     .filter((k) => k.startsWith(PREFIX))
     .map((k) => loadMatch(k.slice(PREFIX.length)))
     .filter(Boolean)
-    // El ejemplo va siempre al final, detrás de los partidos propios.
-    .sort((a, b) => (a.id === DEMO_ID) - (b.id === DEMO_ID) || b.createdAt - a.createdAt);
+    // Los ejemplos van siempre al final, detrás de los partidos propios.
+    .sort((a, b) => isDemo(a) - isDemo(b) || b.createdAt - a.createdAt);
 }
 
 /** Alguna parte se está jugando ahora mismo. Un reloj olvidado que ya llegó a cero no cuenta. */
@@ -93,32 +93,48 @@ export const reminderDue = (now = Date.now()) => now >= (Number(localStorage.get
 
 export const deleteMatch = (id) => localStorage.removeItem(PREFIX + id);
 
-/** Pone el partido demo original y sus equipos. Un equipo demo que ya juega en otro partido no se toca. */
-export function putDemo() {
-  const others = listMatches().filter((m) => m.id !== DEMO_ID);
-  for (const t of demoTeams()) if (!loadTeam(t.id) || !sidesOf(t, others).length) saveTeam(t, false);
-  return write(PREFIX + DEMO_ID, demoMatch());
+/** Pone los partidos federados de ejemplo que falten, si sigue estando su equipo. Los que están no se tocan. */
+function putSeason() {
+  const team = loadTeam(DEMO_TEAMS[0]);
+  if (!team) return true;
+  return seasonMatches(team).every((m) => localStorage.getItem(PREFIX + m.id) !== null || write(PREFIX + m.id, m));
 }
 
-/** Borra el partido demo y sus equipos si no se usan en otro partido. Devuelve cómo deshacerlo. */
-export function deleteDemo() {
-  const m = loadMatch(DEMO_ID);
-  deleteMatch(DEMO_ID);
+/** Vuelve a poner el partido demo original y sus equipos. Un equipo demo que ya juega en un partido propio no se toca. */
+export function putDemo() {
+  const others = listMatches().filter((m) => !isDemo(m));
+  for (const t of demoTeams()) if (!loadTeam(t.id) || !sidesOf(t, others).length) saveTeam(t, false);
+  return write(PREFIX + DEMO_ID, demoMatch()) && putSeason();
+}
+/** Deja como venía uno de los federados. */
+export const resetSeason = (id) => seasonMatches(loadTeam(DEMO_TEAMS[0]) || undefined).some((m) => m.id === id && write(PREFIX + id, m));
+/** Recupera los partidos demo que falten, sin tocar los que están. */
+export function restoreDemo() {
+  for (const t of demoTeams()) if (!loadTeam(t.id)) saveTeam(t, false);
+  return (loadMatch(DEMO_ID) ? true : write(PREFIX + DEMO_ID, demoMatch())) && putSeason();
+}
+export const allDemos = (matches) => [DEMO_ID, ...SEASON_IDS].every((id) => matches.some((m) => m.id === id));
+
+/** Borra partidos demo, y sus equipos si ya no se usan en otro. Devuelve cómo deshacerlo. */
+export function deleteDemo(ids = [DEMO_ID, ...SEASON_IDS]) {
+  const old = ids.map(loadMatch).filter(Boolean);
+  old.forEach((m) => deleteMatch(m.id));
   const gone = unusedDemoTeams(listTeams(), listMatches());
   gone.forEach((t) => deleteTeam(t.id));
-  return () => { gone.forEach((t) => saveTeam(t, false)); write(PREFIX + DEMO_ID, m); };
+  return () => { gone.forEach((t) => saveTeam(t, false)); old.forEach((m) => write(PREFIX + m.id, m)); };
 }
 
 /** Lo añade una sola vez por dispositivo: si alguien lo borra, no vuelve solo. */
 export function seedDemo() {
   const KEY = 'wasp:demo';
   try {
-    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos; '3': sin contrafaltas provocadas
-    if (done === '4') return;
+    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos; '3': sin contrafaltas provocadas; '4': sin los federados
+    if (done === '5') return;
     const m = loadMatch(DEMO_ID);
-    if (done === '3') {
-      if (m && isPristineDemo(m)) localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(demoMatch()));
-      localStorage.setItem(KEY, '4');
+    if (done === '3' || done === '4') {
+      if (done === '3' && m && isPristineDemo(m)) localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(demoMatch()));
+      // Quien borró el equipo de ejemplo no quiere más ejemplos: putSeason no los pone.
+      if (putSeason()) localStorage.setItem(KEY, '5');
       return;
     }
     if (done !== '2' && (m || !done)) {
@@ -126,7 +142,7 @@ export function seedDemo() {
       localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(m && !isPristineDemo(m) ? linkDemo(m) : demoMatch()));
     }
     putDemoTrainings();
-    localStorage.setItem(KEY, '4');
+    if (putSeason()) localStorage.setItem(KEY, '5');
   } catch (err) {
     console.error(err); // sin sitio para el ejemplo, la app sigue igual
   }

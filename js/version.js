@@ -1,3 +1,3 @@
 // Lo escribe tools/build-sw.mjs.
-export const VERSION = '601a4289bee0';
-export const BUILT = 1798546244101;
+export const VERSION = '8f1f7710d0a7';
+export const BUILT = 1798547776806;

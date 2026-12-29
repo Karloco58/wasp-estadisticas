@@ -46,3 +46,4 @@ table th:first-child{white-space:nowrap}
 .stack{display:flex;flex-direction:column;gap:4mm}
 footer{margin-top:4mm}.talk hr{height:6.5mm}.goalv.pool{max-width:80mm}
 .tiles b{white-space:nowrap}.tiles b.long{font-size:18pt;line-height:1.59}
+td{white-space:nowrap}

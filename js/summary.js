@@ -1,6 +1,6 @@
 // Imagen con el resumen de un partido, para enviarla a quien no tiene la app.
 import { pct, playerOrder, score, stats, teamName } from './model.js';
-import { DEMO_ID } from './demo.js';
+import { isDemo } from './demo.js';
 import { shootoutText } from './rules.js';
 
 const W = 1080;
@@ -66,7 +66,7 @@ export async function drawSummary(m) {
   g.drawImage(logo, 104 - lw / 2, 98 - (lw * logo.height) / logo.width / 2, lw, (lw * logo.height) / logo.width);
   text('WASP Estadísticas', 184, 92, { font: '700 40px Oxanium' });
   const date = new Date(m.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-  text(m.id === DEMO_ID ? 'Partido demo, datos inventados' : date, 184, 134, { color: C.mute });
+  text(isDemo(m) ? 'Partido demo, datos inventados' : date, 184, 134, { color: C.mute });
   if (!m.finished) text(`En juego, ${m.period}ª parte`, W - 48, 92, { font: '600 30px Barlow', color: C.gold, align: 'right' });
 
   // Marcador

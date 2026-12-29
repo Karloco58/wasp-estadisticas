@@ -1,8 +1,12 @@
-// Partido de ejemplo que viene con la app, con sus dos equipos guardados. Todo es inventado.
+// Partidos de ejemplo que vienen con la app, con sus dos equipos guardados. Todo es inventado.
+// El principal, contra las Orcas, es amateur y lleva los dos equipos; la temporada son cinco federados.
 import { addEvent, createMatch, goToPeriod, parseTime } from './model.js';
-import { TEAM_FORMAT, sidesOf } from './squad.js';
+import { SEASON } from './demo-season.js';
+import { TEAM_FORMAT, person, sidesOf } from './squad.js';
 
 export const DEMO_ID = 'partidodemo';
+export const SEASON_IDS = SEASON.map((_, i) => `${DEMO_ID}${i + 1}`);
+export const isDemo = (m) => m.id === DEMO_ID || SEASON_IDS.includes(m.id);
 export const DEMO_TEAMS = ['demoequipoa', 'demoequipob'];
 const DATE = Date.UTC(2026, 11, 20, 17);
 
@@ -136,19 +140,10 @@ export function linkDemo(m) {
 /** Equipos del ejemplo que no se usan en ninguno de estos partidos. */
 export const unusedDemoTeams = (teams, matches) => teams.filter((t) => DEMO_TEAMS.includes(t.id) && !sidesOf(t, matches).length);
 
-export function demoMatch() {
-  const m = createMatch({ names: TEAMS.map(([name]) => name), now: DATE });
-  m.id = DEMO_ID;
-  m.teams.forEach((side, i) => {
-    side.players.forEach((p, n) => { p.id = `demo${'ab'[i]}${p.cap}`; p.name = TEAMS[i][1][n]; p.ref = personId(i, p.cap); });
-    side.ref = DEMO_TEAMS[i];
-    side.keepers = [{ player: side.players[0].id, period: 1, t: m.periodSeconds }];
-  });
-  // Cambio de portero en el descanso, para que se vean las paradas de cada uno.
-  m.teams[0].keepers.push({ player: 'demoa13', period: 3, t: m.periodSeconds });
-
+/** Apunta las acciones escritas en `periods` y deja el partido terminado. `key`: principio de sus identificadores. */
+function play(m, periods, key) {
   const num = (v) => (v === undefined || v === '-' ? null : Number(v));
-  PERIODS.forEach((text, i) => {
+  periods.forEach((text, i) => {
     if (i) goToPeriod(m, i + 1);
     for (const line of text.trim().split('\n')) {
       const [clock, side, type, cap, rel, metres, wing, x, y] = line.split(' ');
@@ -157,7 +152,7 @@ export function demoMatch() {
       const d = num(metres) === null ? null : num(metres) / 25;
       const n = m.events.length;
       addEvent(m, {
-        id: `demo${String(n).padStart(3, '0')}`, type, team, t: parseTime(clock), at: DATE + n * 1000,
+        id: `${key}${String(n).padStart(3, '0')}`, type, team, t: parseTime(clock), at: m.createdAt + n * 1000,
         player: num(cap) && `demo${side.toLowerCase()}${cap}`,
         rel: num(rel) && `demo${team ? 'a' : 'b'}${rel}`,
         pos: d === null ? null : attacker === 0 ? { x: 1 - d, y: num(wing) } : { x: d, y: 1 - num(wing) },
@@ -171,5 +166,41 @@ export function demoMatch() {
   return m;
 }
 
-/** El ejemplo tal como viene, sin que nadie lo haya cambiado. */
-export const isPristineDemo = (m) => m.id === DEMO_ID && m.updatedAt === m.createdAt;
+export function demoMatch() {
+  const m = createMatch({ names: TEAMS.map(([name]) => name), now: DATE });
+  m.id = DEMO_ID;
+  m.teams.forEach((side, i) => {
+    side.players.forEach((p, n) => { p.id = `demo${'ab'[i]}${p.cap}`; p.name = TEAMS[i][1][n]; p.ref = personId(i, p.cap); });
+    side.ref = DEMO_TEAMS[i];
+    side.keepers = [{ player: side.players[0].id, period: 1, t: m.periodSeconds }];
+  });
+  // Cambio de portero en el descanso, para que se vean las paradas de cada uno.
+  m.teams[0].keepers.push({ player: 'demoa13', period: 3, t: m.periodSeconds });
+  return play(m, PERIODS, 'demo');
+}
+
+const SHOT = { G: 'goal', P: 'save', F: 'out' };
+/** Los partidos federados. Si alguien ha cambiado nombres en el equipo guardado, salen los suyos. */
+export function seasonMatches(team = demoTeams()[0]) {
+  return SEASON.map(({ rival, day, change, pens = '', periods }, k) => {
+    const m = createMatch({ names: [team.name, rival], rules: 'federado', only: 0, now: Date.parse(`${day}T17:00:00Z`) });
+    m.id = SEASON_IDS[k];
+    m.teams[0].ref = team.id;
+    m.teams.forEach((side, i) => {
+      side.players.forEach((p) => {
+        p.id = `demo${'ab'[i]}${p.cap}`;
+        const who = i ? null : person(team, personId(0, p.cap));
+        if (who) { p.name = who.name; p.ref = who.id; }
+      });
+      side.keepers = [{ player: side.players[0].id, period: 1, t: m.periodSeconds }];
+    });
+    if (change) m.teams[0].keepers.push({ player: 'demoa13', period: 3, t: m.periodSeconds });
+    play(m, periods, `demo${k + 1}x`);
+    const takers = [11, 9, 4, 7, 6];
+    m.shootout = pens.split(' ').filter(Boolean).flatMap((round, n) => [...round].map((r, i) => ({ team: i, player: i ? null : `demoa${takers[n]}`, result: SHOT[r] })));
+    return m;
+  });
+}
+
+/** Un ejemplo tal como viene, sin que nadie lo haya cambiado. */
+export const isPristineDemo = (m) => isDemo(m) && m.updatedAt === m.createdAt;

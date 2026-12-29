@@ -1,8 +1,8 @@
 import { getTheme, setTheme } from './theme.js';
 import { createMatch, score, teamName } from './model.js';
 import { applyLineup, createTeam, fixedKeepers } from './squad.js';
-import { askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, lastCopy, listDamaged, loadMatch, loadTeam, remindLater, reminderDue, removeDamaged, uncopied, putDemo, putDemoTrainings, saveMatch, saveTeam } from './store.js';
-import { DEMO_ID, DEMO_TEAMS, isPristineDemo } from './demo.js';
+import { allDemos, askPersistence, deleteDemo, deleteMatch, listMatches, listTeams, listTrainings, lastCopy, listDamaged, loadMatch, loadTeam, remindLater, reminderDue, removeDamaged, uncopied, putDemo, putDemoTrainings, resetSeason, restoreDemo, saveMatch, saveTeam } from './store.js';
+import { DEMO_ID, DEMO_TEAMS, isDemo, isPristineDemo } from './demo.js';
 import { day, groupName, keepersSheet, newTraining } from './coach.js';
 import { KINDS, groupOf, rateOf, tally } from './training.js';
 import { importFile, saveDamaged, shareBackup, shareMatch } from './share.js';
@@ -82,10 +82,10 @@ export function homeView({ render, go, app }) {
 
   function html() {
     const list = listMatches();
-    const demo = list.some((m) => m.id === DEMO_ID);
+    const demo = allDemos(list);
     const own = list.some((m) => !isPristineDemo(m));
     const live = list.find((m) => !m.finished);
-    const restore = `<button type="button" class="ghost" data-act="demo">${icon('arrow-counter-clockwise')}Recuperar el partido demo</button>`;
+    const restore = `<button type="button" class="ghost" data-act="demo">${icon('arrow-counter-clockwise')}Recuperar los partidos demo</button>`;
     const copy = `<button type="button" class="ghost" data-act="backup">${icon('share-network')}Copia de todo</button>
           <p class="hint">Partidos, equipos y entrenamientos solo están en este dispositivo. ${lastCopy() ? `Última copia: ${day(lastCopy())}.` : 'Todavía no has hecho ninguna copia.'}</p>`;
     const night = getTheme() !== 'light';
@@ -104,10 +104,10 @@ export function homeView({ render, go, app }) {
           const [a, b] = score(m);
           return `<li><button type="button" class="match" data-act="open" data-id="${m.id}">
             <span class="mt">${esc(teamName(m, 0))}</span><b>${a}<i>-</i>${b}</b><span class="mt">${esc(teamName(m, 1))}</span>
-            <small>${m.rules === 'federado' ? '<em class="tag fed">Federado</em>' : ''}${m.shootout.length ? `${shootoutText(m)} · ` : ''}${m.id === DEMO_ID ? '<em class="tag">Partido demo</em>' : `${day(m.createdAt)} · `}${m.finished ? 'Terminado' : `En juego, ${m.period}ª parte`}</small></button>
+            <small>${m.rules === 'federado' ? '<em class="tag fed">Federado</em>' : ''}${m.shootout.length ? `${shootoutText(m)} · ` : ''}${isDemo(m) ? '<em class="tag">Demo</em>' : ''}${day(m.createdAt)}${isDemo(m) && m.finished ? '' : ' · '}${m.finished ? (isDemo(m) ? '' : 'Terminado') : `En juego, ${m.period}ª parte`}</small></button>
             <button type="button" class="ghost sq" data-act="options" data-id="${m.id}" aria-label="Opciones de ${esc(teamName(m, 0))} - ${esc(teamName(m, 1))}">${icon('dots-three')}</button></li>`;
         }).join('')}</ul>
-        ${own ? '' : '<p class="hint">Este partido es un ejemplo inventado. Ábrelo para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
+        ${own ? '' : '<p class="hint">Estos partidos son ejemplos inventados. Ábrelos para ver todo lo que enseña la app y cambia lo que quieras. Los tuyos saldrán encima.</p>'}
         <div class="backup">${own ? copy : ''}${demo ? '' : restore}</div>`
         : `<p class="hint">Todavía no hay ninguno. Puedes empezar sin poner nombres y completarlos al final.</p><div class="backup">${restore}</div>`}</main>
       <footer class="version"><span>Versión del ${new Date(BUILT).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span><button type="button" class="link" data-act="check">Buscar actualización</button></footer></div>`;
@@ -117,7 +117,7 @@ export function homeView({ render, go, app }) {
     const r = RULES[rules];
     const squads = listTeams();
     // El equipo del último partido propio sale ya elegido.
-    const last = listMatches().find((m) => m.id !== DEMO_ID && m.only !== null);
+    const last = listMatches().find((m) => !isDemo(m) && m.only !== null);
     const mine = last?.teams[last.only].ref || '';
     const squadPick = (n, label, chosen = '') => (squads.length ? `<select name="squad-${n}" aria-label="${label}, equipo guardado"><option value="">Escribir el nombre</option>${squads.map((t) => `<option value="${t.id}" ${t.id === chosen ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : '');
     const name = (n, label, hidden = false) => `<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off" ${hidden ? 'hidden' : ''}>`;
@@ -170,14 +170,15 @@ export function homeView({ render, go, app }) {
   function options(id) {
     const m = loadMatch(id);
     const s = sheet({
-      title: `${id === DEMO_ID ? 'Partido demo: ' : ''}${teamName(m, 0)} - ${teamName(m, 1)}`,
+      title: `${isDemo(m) ? 'Demo: ' : ''}${teamName(m, 0)} - ${teamName(m, 1)}`,
       render: () => `<div class="menu">
         <button type="button" data-act="live">${icon('pencil-simple')}Tomar datos</button>
         <button type="button" data-act="stats">${icon('chart-bar')}Ver estadísticas</button>
         <button type="button" data-act="players">${icon('users')}Nombres, gorros y porteros</button>
         <button type="button" data-act="share">${icon('share-network')}Compartir partido</button>
-        ${id === DEMO_ID && !isPristineDemo(m) ? `<button type="button" data-act="reset">${icon('arrow-counter-clockwise')}Volver al ejemplo original</button>` : ''}
-        <button type="button" class="danger" data-act="del">${icon('trash')}Borrar partido</button></div>`,
+        ${isDemo(m) && !isPristineDemo(m) ? `<button type="button" data-act="reset">${icon('arrow-counter-clockwise')}Volver al ejemplo original</button>` : ''}
+        <button type="button" class="danger" data-act="del">${icon('trash')}Borrar partido</button>
+        ${isDemo(m) ? `<button type="button" class="danger" data-act="deldemos">${icon('trash')}Quitar todos los partidos demo</button>` : ''}</div>`,
       act: (name) => {
         s.close();
         if (name === 'share') shareMatch(m);
@@ -185,11 +186,16 @@ export function homeView({ render, go, app }) {
         if (name === 'stats') go(`p/${id}/datos`);
         if (name === 'players') go(`p/${id}/equipos`);
         if (name === 'reset') {
-          confirmSheet({ title: 'Volver al ejemplo original', text: 'Se perderán los cambios que hayas hecho en el partido demo y en sus equipos. Tus partidos no se tocan.', ok: 'Volver al original', run: () => { putDemo(); render(); toast('Partido demo como al principio'); } });
+          confirmSheet({ title: 'Volver al ejemplo original', text: id === DEMO_ID ? 'Se perderán los cambios que hayas hecho en el partido demo y en sus equipos. Tus partidos no se tocan.' : 'Se perderán los cambios que hayas hecho en este partido. Los demás no se tocan.', ok: 'Volver al original', run: () => { if (id === DEMO_ID) putDemo(); else resetSeason(id); render(); toast('Partido demo como al principio'); } });
+        }
+        if (name === 'deldemos') {
+          const undo = deleteDemo();
+          render();
+          toast('Partidos demo quitados', { label: 'Recuperar', run: () => { undo(); render(); } });
         }
         if (name === 'del') {
           let undo = () => saveMatch(m);
-          if (id === DEMO_ID) undo = deleteDemo();
+          if (isDemo(m)) undo = deleteDemo([id]);
           else deleteMatch(id);
           render();
           toast('Partido borrado', { label: 'Recuperar', run: () => { undo(); render(); } });
@@ -199,7 +205,7 @@ export function homeView({ render, go, app }) {
   }
 
   const acts = {
-    demo: () => { putDemo(); render(); toast('Partido demo recuperado'); },
+    demo: () => { restoreDemo(); render(); toast('Partidos demo recuperados'); },
     theme: () => { setTheme(getTheme() === 'light' ? 'dark' : 'light'); render(); },
     install: async () => { app.installPrompt.prompt(); await app.installPrompt.userChoice; app.installPrompt = null; render(); },
     update: () => app.applyUpdate(),
