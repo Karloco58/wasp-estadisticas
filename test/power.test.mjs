@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../js/model.js';
-import { advantages, applyByHand, byPeriod, fastGoals, powerGoals, powerOf } from '../js/power.js';
+import { advantages, applyByHand, byPeriod, fastGoals, openPower, powerGoals, powerLeft, powerOf } from '../js/power.js';
 import { demoMatch, seasonMatches } from '../js/demo.js';
 
 /** 'B excl 300 | A goal 290 | 2 A goal 470': parte opcional, equipo, acción y segundos que quedan. */
@@ -132,4 +132,29 @@ test('quitarla en el gol deja la expulsión sin gol, y manda lo último que se d
   assert.deepEqual([up(m).goals, x.adv], [1, null]);
   applyByHand(m, g, () => { g.power = null; });
   assert.deepEqual(up(m), { n: 1, goals: 1, pens: 0 });
+});
+/** Segundos que se ven al lado del reloj con `t` segundos por jugar. */
+const shown = (m, t, period = 1, own = 0) => { m.period = period; m.clock = { running: false, remaining: t, startedAt: 0 }; const x = openPower(m, own); return x && powerLeft(m, x.ev); };
+test('la cuenta atrás va con el reloj del partido y sigue en la parte siguiente', () => {
+  const m = play('B excl 300');
+  assert.deepEqual([300, 299.4, 299, 282.5, 282, 281.9, 281].map((t) => shown(m, t)), [18, 18, 17, 1, 0, 0, null]);
+  const late = play('B excl 5');
+  assert.deepEqual([shown(late, 0), shown(late, 480, 2), shown(late, 467, 2), shown(late, 466, 2)], [13, 13, 0, null]);
+  assert.equal(shown(play('4 B excl 5'), 0, 4), null);
+});
+test('lo que se ve y lo que se cuenta coinciden en cada segundo', () => {
+  for (let left = 300; left > 275; left -= 0.1) {
+    const seen = shown(play('B excl 300'), left) !== null;
+    assert.equal(powerGoals(play(`B excl 300 | A goal ${Math.ceil(left)}`), 0).size === 1, seen, String(left));
+  }
+});
+test('desaparece al cerrarse antes, y no sale en inferioridad ni si se corrige', () => {
+  for (const x of ['A goal', 'A loss', 'A counter', 'A out', 'B steal', 'B goal', 'B penFoul']) assert.equal(shown(play(`B excl 300 | ${x} 295`), 294), null, x);
+  for (const x of ['A save', 'A post', 'A timeout']) assert.equal(shown(play(`B excl 300 | ${x} 295`), 294), 12, x);
+  assert.equal(shown(play('A excl 300'), 295), null);
+  const m = play('B excl 300');
+  m.events[0].adv = 'skip';
+  assert.equal(shown(m, 295), null);
+  // Otra expulsión del rival: manda la última.
+  assert.equal(shown(play('B excl 300 5 | B excl 290 6'), 289), 17);
 });

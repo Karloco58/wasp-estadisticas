@@ -1,5 +1,5 @@
 // Superioridades e inferioridades, deducidas de las expulsiones y del reloj. Sin pantalla.
-import { ACTIONS, isPlayGoal, sortedEvents } from './model.js';
+import { ACTIONS, isPlayGoal, remaining, sortedEvents } from './model.js';
 import { rulesOf } from './rules.js';
 
 // Expulsiones que dejan al equipo con uno menos durante 18 o 20 s. Con agresión o sin sustitución
@@ -62,14 +62,16 @@ function guess(m, list, linked) {
     if (!SHORT.has(x.type) || twice || list.some((e) => near(e) && e.team === up)) { out.set(x, { end: 'skip' }); continue; }
     let end = 'none';
     let by = null;
+    let over = false; // una acción la ha cerrado antes de tiempo
     for (const e of list.slice(i + 1)) {
       if (elapsed(m, x, e) > span) break;
       const how = ending(e, up);
       if (!how) continue;
+      over = true;
       if (how !== 'none' && !taken.has(e) && !says(e, 'no')) { taken.add(e); end = how; by = e; }
       break;
     }
-    out.set(x, { end, by });
+    out.set(x, { end, by, open: !over });
   }
   return out;
 }
@@ -84,11 +86,24 @@ export function advantages(m) {
   const auto = guess(m, list, linked);
   return list.filter((e) => auto.has(e) || loose.includes(e)).map((ev) => {
     if (loose.includes(ev)) return { ev, up: ev.team, end: 'goal', auto: 'goal', by: ev, manual: true };
-    const { end, by } = auto.get(ev);
+    const { end, by, open = false } = auto.get(ev);
     const hand = linked.has(ev); // lo dicho en el gol manda sobre lo dicho en la expulsión
-    return { ev, up: 1 - ev.team, end: hand ? end : ev.adv || end, auto: end, by, manual: hand || Boolean(ev.adv) };
+    return { ev, up: 1 - ev.team, end: hand ? end : ev.adv || end, auto: end, by, manual: hand || Boolean(ev.adv), open: open && !ev.adv };
   });
 }
+
+/**
+ * Segundos que le quedan a una superioridad con el reloj de ahora; null si ha terminado. Usa el segundo
+ * entero que se apunta en cada acción: mientras se vea un número, 0 incluido, un gol cuenta.
+ */
+export function powerLeft(m, ev, now = Date.now()) {
+  const gone = elapsed(m, ev, { period: m.period, t: Math.ceil(remaining(m, now)) });
+  const over = m.finished || (m.period === m.periods && remaining(m, now) <= 0);
+  return over || gone < 0 || gone > rulesOf(m).exclusion ? null : rulesOf(m).exclusion - gone;
+}
+/** La superioridad que se está jugando, { ev, up }, o null. Solo la del equipo `own`, si se sigue a uno. */
+export const openPower = (m, own = null, now = Date.now()) =>
+  advantages(m).filter((x) => x.open && (own === null || x.up === own) && powerLeft(m, x.ev, now) !== null).at(-1) || null;
 
 /** Goles en superioridad: Map gol -> la superioridad de la que salen. */
 export function goalLinks(m) {

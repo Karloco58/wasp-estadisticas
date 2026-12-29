@@ -6,12 +6,13 @@ import { ACTIONS, clockOn, keeperAt, pauseClock, remaining, startClock, stopCloc
  * `shootout`: el empate se deshace a penaltis. Las categorías (cadete, infantil…) serían entradas
  * nuevas con sus partes y minutos; hoy se cambian a mano al crear el partido.
  * `caps`: gorros que salen al crear el partido; `maxCaps`: los que admite como mucho;
- * `twoKeepers`: el portero suplente sale en rojo desde el principio.
+ * `twoKeepers`: el portero suplente sale en rojo desde el principio;
+ * `powerClock`: cuenta atrás de la superioridad al lado del reloj.
  * Federado: reglamento de waterpolo de la RFEN, febrero de 2026 (arts. 2.2.2, 4.1, 4.2, 4.4.2 y 10.5.2.1).
  */
 export const RULES = {
-  amateur: { label: 'Amateur', periods: 4, minutes: 8, exclusion: 20, realTime: false, shootout: false, caps: 15, maxCaps: 15, twoKeepers: false },
-  federado: { label: 'Federado', periods: 4, minutes: 8, exclusion: 18, realTime: true, shootout: true, caps: 13, maxCaps: 14, twoKeepers: true },
+  amateur: { label: 'Amateur', periods: 4, minutes: 8, exclusion: 20, realTime: false, shootout: false, caps: 15, maxCaps: 15, twoKeepers: false, powerClock: false },
+  federado: { label: 'Federado', periods: 4, minutes: 8, exclusion: 18, realTime: true, shootout: true, caps: 13, maxCaps: 14, twoKeepers: true, powerClock: true },
 };
 export const rulesOf = (m) => RULES[m.rules] || RULES.amateur;
 

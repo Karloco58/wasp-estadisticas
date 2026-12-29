@@ -363,3 +363,13 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
   .sheet:has(.clock-sheet) header { padding: 2px 6px 0 16px; } .sheet:has(.clock-sheet) .sheet-body { padding-bottom: 8px; }
   .keypad { gap: 3px; } .keypad button { min-height: 39px; } .keypad .hint { font-size: .8rem; }
 }
+/* Cuenta atrás de la superioridad, pegada al reloj */
+.up-left { display: grid; align-content: center; justify-items: center; width: 46px; flex: none; background: #d0142f; color: #fff; margin-right: 3px; } .up-left b { font-size: 1.7rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.up-left small { max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .66rem/1.1 Barlow, sans-serif; } .up-left:has(small) b { font-size: 1.4rem; }
+@media (max-width: 640px) and (orientation: portrait) {
+  .core:has(.up-left) { padding-left: 16px; } .core:has(.up-left) .time { font-size: 1.35rem; padding: 0 4px 6px 0; } .core:has(.up-left) .time small { display: none; } .up-left { width: 42px; }
+  .core:has(.up-left) .parts { left: 20px; width: 62px; }
+  .core:has(.up-left) .play.wait { min-width: 48px; padding: 0 8px 0 2px; } .core:has(.up-left) .play.wait small { display: none; } .core:has(.up-left) .play.wait span { flex-direction: column; gap: 0; }
+  /* Los primeros segundos conviven las dos cuentas atrás: todo más estrecho para que la hora se lea entera */
+  .core:has(.up-left):has(.wait) { padding: 0 6px 0 10px; margin-right: -7px; } .core:has(.up-left):has(.wait) .time { font-size: 1.25rem; padding: 0 2px 0 4px; justify-content: center; } .core:has(.wait) .up-left { width: 38px; } .core:has(.up-left):has(.wait) .hold { min-width: 36px; } .core:has(.up-left) .play.wait { min-width: 44px; }
+}

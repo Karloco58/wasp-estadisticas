@@ -6,7 +6,7 @@ import {
 } from './model.js';
 import { loadWaits, saveMatch } from './store.js';
 import { cap, eventRow, playerLabel } from './parts.js';
-import { powerGoals } from './power.js';
+import { openPower, powerGoals, powerLeft } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { editClock, editEvent, editSettings } from './edit.js';
 import { clockAfter, keeperIds, rulesOf } from './rules.js';
@@ -23,6 +23,7 @@ export function liveView(m, { render, go }) {
   let halted = false; // el reloj se ha quedado parado y espera a que lo arranquen
   let autoAt = 0; // cuándo ha arrancado solo por última vez
   let pause = null; // moment(): se está eligiendo qué equipo pide tiempo muerto
+  let power = null; // superioridad que se está jugando: { ev, up }
   let timer;
   let wake = null;
 
@@ -143,7 +144,14 @@ export function liveView(m, { render, go }) {
     return `<button type="button" class="play ${m.clock.running ? 'run' : halted ? 'halted' : ''}" data-act="toggle" aria-label="${m.clock.running ? 'Parar el reloj' : 'Arrancar el reloj'}">${icon(m.clock.running ? 'pause' : 'play')}</button>`;
   };
 
-  const core = () => `<button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${clockButton()}
+  /** Cuenta atrás de la superioridad. Sale del mismo cálculo que decide si un gol cuenta. */
+  function powerBox() {
+    power = rulesOf(m).powerClock ? openPower(m, m.only) : null;
+    if (!power) return '';
+    return `<span class="up-left" id="power" role="img" aria-label="Superioridad de ${esc(teamName(m, power.up))}, segundos que quedan">${m.only === null ? `<small>${esc(teamName(m, power.up))}</small>` : ''}<b>${powerLeft(m, power.ev)}</b></span>`;
+  }
+
+  const core = () => `<button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${powerBox()}${clockButton()}
           <div class="parts" aria-label="${m.period}ª parte de ${m.periods}">${Array.from({ length: m.periods }, (_, i) => `<i ${i + 1 === m.period ? 'id="part"' : ''} style="--f:${i + 1 < m.period ? 1 : i + 1 > m.period ? 0 : 1 - remaining(m) / m.periodSeconds}"></i>`).join('')}</div>`;
 
   function html() {
@@ -320,6 +328,11 @@ export function liveView(m, { render, go }) {
     const left = remaining(m);
     const el = document.getElementById('time');
     if (el) el.textContent = fmtTime(left);
+    if (power) {
+      const n = powerLeft(m, power.ev);
+      const box = document.getElementById('power');
+      if (n === null) { power = null; box?.remove(); } else if (box) box.querySelector('b').textContent = n;
+    }
     document.getElementById('part')?.style.setProperty('--f', 1 - left / m.periodSeconds);
     if (left <= 0) {
       stopClock(m);
