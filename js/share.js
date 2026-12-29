@@ -6,7 +6,7 @@ import { KINDS, normalizeTraining } from './training.js';
 import { isPristineDemo, unusedDemoTeams } from './demo.js';
 import { icon, sheet, toast } from './ui.js';
 
-function download(file) {
+export function download(file) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file);
   a.download = file.name;
@@ -16,7 +16,7 @@ function download(file) {
 }
 
 /** Abre el menú de compartir del sistema; si no se puede, guarda el fichero. `done` avisa de que ha salido. */
-async function pass(file, title, done = () => {}) {
+export async function pass(file, title, done = () => {}) {
   if (!navigator.canShare?.({ files: [file] })) { download(file); done(); return; }
   try {
     await navigator.share({ files: [file], title });
@@ -32,21 +32,22 @@ const textFile = (name, text) => new File([text], name, { type: 'text/plain' });
  * Deja elegir entre el menú de compartir del sistema (WhatsApp incluido) y guardar el fichero.
  * En un ordenador el menú del sistema puede abrirse y no ofrecer ninguna forma de guardarlo.
  */
-function send(name, text, title, done = () => {}) {
-  const file = textFile(name, text);
+export function sendFile(file, title, { hint = '', done = () => {} } = {}) {
   if (!navigator.canShare?.({ files: [file] })) { download(file); done(); return; }
   const s = sheet({
     title: 'Compartir',
     render: () => `<div class="menu">
       <button type="button" data-act="share">${icon('share-network')}Enviar por WhatsApp u otra app</button>
       <button type="button" data-act="download">${icon('download-simple')}Guardar el fichero en este dispositivo</button></div>
-      <p class="hint">Para verlo en otro dispositivo, pásale el fichero y ábrelo allí con «Importar».</p>`,
+      ${hint ? `<p class="hint">${hint}</p>` : ''}`,
     act: (action) => {
       s.close();
       if (action === 'download') { download(file); done(); } else pass(file, title, done);
     },
   });
 }
+
+const send = (name, text, title, done) => sendFile(textFile(name, text), title, { hint: 'Para verlo en otro dispositivo, pásale el fichero y ábrelo allí con «Importar».', done });
 
 /** Partido: una imagen con el resumen, para cualquiera, o el fichero, para quien tenga la app. */
 export async function shareMatch(m) {

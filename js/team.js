@@ -7,6 +7,7 @@ import { pairSheet, renamePerson } from './pair.js';
 import { cap, eventText } from './parts.js';
 import { MANY_SHOTS, goalPanel, halfPool, mark, zonePick } from './pool.js';
 import { keeperTable, statsTable } from './tables.js';
+import { openPlayerReport, reportMenu } from './report-view.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 const day = (ms, year = true) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
@@ -50,7 +51,7 @@ export function teamView(team, { render, go }) {
     if (!rows.length) return `${sides.length ? `<div class="filters">${filterButton(team, sides)}</div>` : ''}<section class="card"><p class="hint">Aún no hay acciones apuntadas de este equipo. Elígelo al crear un partido, o añade partidos ya guardados en la pestaña «Partidos».</p></section>`;
     const name = (p) => `<button type="button" class="link" data-act="player" data-id="${p.id}">${esc(p.name)}</button>`;
     const ks = rows.filter((r) => r.k.saves + r.k.conceded);
-    return `<div class="filters">${filterButton(team, sides)}</div>
+    return `<div class="filters">${filterButton(team, sides)}<button type="button" class="ghost" data-act="report">${icon('download-simple')}PDF y Excel</button></div>
       <section class="card"><h2>Jugadores</h2>${statsTable([...rows.map((r) => ({ head: name(r.p), lead: [r.list.length], s: r.s })), { head: 'Total', lead: [''], s: sum(rows).s }], ['Partidos'])}
         <p class="hint">Toca un nombre para ver su ficha. Cuentan los partidos en los que tiene alguna acción apuntada. Lo apuntado con «?» no sale aquí.</p></section>
       ${ks.length ? `<section class="card"><h2>Porteros</h2>${keeperTable(ks.map((r) => ({ head: name(r.p), k: r.k })))}</section>` : ''}`;
@@ -87,6 +88,7 @@ export function teamView(team, { render, go }) {
     player: (el) => go(`e/${team.id}/${el.dataset.id}`),
     match: (el) => go(`p/${el.dataset.id}/datos`),
     filter: () => filterSheet(team, sides, render),
+    report: () => reportMenu(team, sides.filter((x) => isIn(team, x))),
     link: (el) => link(el.dataset.id, Number(el.dataset.i)),
     add: () => {
       const form = document.querySelector('.add-person');
@@ -184,7 +186,7 @@ export function playerView(team, id, { render, go }) {
     const note = (list) => (pick && !zones && list.includes(pick) ? line(pick) : '');
     const caps = [...new Set(rows.map((r) => r.player.cap))].sort((a, b) => a - b);
     return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="back" aria-label="Volver al equipo">${icon('arrow-left')}</button><h1>${esc(p.name)} <small>${esc(team.name)}</small></h1></header>
-      <main class="stats"><div class="filters">${filterButton(team, sides)}${n ? zonePick(zones) : ''}</div>
+      <main class="stats"><div class="filters">${filterButton(team, sides)}${n ? `<button type="button" class="ghost" data-act="report">${icon('download-simple')}Informe PDF</button>` : ''}${n ? zonePick(zones) : ''}</div>
       ${n ? `<section class="card"><div class="tiles"><div><b>${n}</b>${n === 1 ? 'partido' : 'partidos'}</div>${received ? `<div><b>${pct(k.saves, received)}</b>de paradas</div>` : ''}<div><b>${s.goals}</b>${s.goals === 1 ? 'gol' : 'goles'}</div><div><b>${pct(s.goals, s.shots)}</b>de acierto</div><div><b>${caps.join(', ')}</b>${caps.length === 1 ? 'gorro' : 'gorros'}</div></div></section>
       <div class="duo"><section class="card"><h2>Totales</h2><table class="tb tight"><thead><tr><th></th><th>Total</th><th>Por partido</th></tr></thead><tbody>${facts.map(([l, v]) => `<tr><th>${l}</th><td class="${v ? '' : 'z'}">${v}</td><td class="${v ? '' : 'z'}">${avg(v)}</td></tr>`).join('')}</tbody></table></section>
         ${chart(rows, received > 0)}</div>
@@ -202,6 +204,7 @@ export function playerView(team, id, { render, go }) {
     training: (el) => go(`t/todo/${el.dataset.v}`),
     match: (el) => go(`p/${el.dataset.id}/datos`),
     filter: () => filterSheet(team, sides, render),
+    report: () => openPlayerReport(team, p, sides.filter((x) => isIn(team, x))),
     zones: (el) => { chosenZones = Boolean(el.dataset.v); render(); },
     only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },

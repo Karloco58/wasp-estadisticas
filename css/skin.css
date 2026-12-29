@@ -277,3 +277,7 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 .versions ~ .menu { margin: 10px 0; }
 @media (max-height: 325px) and (orientation: landscape) { .live .group .act.act { --cut: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); clip-path: var(--cut); padding: 0 1px; } }
 .version { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); color: var(--mute); font-size: .9rem; }
+
+/* Vista previa de los informes */
+.report-acts { align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.report-box { overflow: hidden; background: #fff; min-height: 60px; } .report-box iframe { display: block; width: 794px; border: 0; transform-origin: 0 0; }
