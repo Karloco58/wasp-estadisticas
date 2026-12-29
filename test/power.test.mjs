@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../js/model.js';
-import { advantages, byPeriod, fastGoals, powerGoals, powerOf } from '../js/power.js';
+import { advantages, applyByHand, byPeriod, fastGoals, powerGoals, powerOf } from '../js/power.js';
 import { demoMatch, seasonMatches } from '../js/demo.js';
 
 /** 'B excl 300 | A goal 290 | 2 A goal 470': parte opcional, equipo, acción y segundos que quedan. */
@@ -101,4 +101,35 @@ test('la marca del gol sigue lo corregido a mano', () => {
   assert.equal(powerGoals(late, 0).size, 0);
   late.events[0].adv = 'goal';
   assert.equal(powerGoals(late, 0).get(late.events[1]), 'superioridad');
+});
+test('superioridad dicha en el gol: sin expulsión apuntada suma una, con ella no se cuenta dos veces', () => {
+  const up = (m) => powerOf([{ m, i: 0 }]).up;
+  const m = play('A goal 290 | A goal 100');
+  m.events[0].power = 'yes';
+  assert.deepEqual(up(m), { n: 1, goals: 1, pens: 0 });
+  assert.equal(powerGoals(m, 0).get(m.events[0]), 'superioridad');
+  assert.deepEqual(M.parseFile(M.serializeMatch(m))[0].events.map((e) => e.power), ['yes', undefined]);
+  // Luego se acuerda de la expulsión, aunque con la hora mal puesta.
+  M.addEvent(m, { type: 'excl', team: 1, period: 1, t: 330, at: 9 });
+  assert.deepEqual(up(m), { n: 1, goals: 1, pens: 0 });
+  // Y en contra: gol recibido con uno menos.
+  const r = play('B goal 290');
+  r.events[0].power = 'yes';
+  assert.deepEqual(powerOf([{ m: r, i: 0 }]).down, { n: 1, goals: 1, pens: 0 });
+});
+test('quitarla en el gol deja la expulsión sin gol, y manda lo último que se diga', () => {
+  const up = (m) => powerOf([{ m, i: 0 }]).up;
+  const m = play('B excl 300 | A goal 290');
+  const [x, g] = m.events;
+  applyByHand(m, g, () => { g.power = 'no'; });
+  assert.deepEqual(up(m), { n: 1, goals: 0, pens: 0 });
+  assert.equal(powerGoals(m, 0).size, 0);
+  applyByHand(m, g, () => { g.power = 'yes'; });
+  assert.deepEqual(up(m), { n: 1, goals: 1, pens: 0 });
+  applyByHand(m, x, () => { x.adv = 'none'; });
+  assert.deepEqual([up(m).goals, g.power], [0, null]);
+  applyByHand(m, g, () => { g.power = 'yes'; });
+  assert.deepEqual([up(m).goals, x.adv], [1, null]);
+  applyByHand(m, g, () => { g.power = null; });
+  assert.deepEqual(up(m), { n: 1, goals: 1, pens: 0 });
 });

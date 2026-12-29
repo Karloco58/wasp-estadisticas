@@ -53,7 +53,7 @@ export function statsView(m, { render, go }) {
       ${list.length ? `${powerTable(own === null ? [[esc(names[0]), up], [esc(names[1]), down]] : [['Con uno más', up], ['Con uno menos', down]])}
       <p class="hint">${own === null ? '' : 'Con uno menos, los goles son los que recibís. '}${POWER_NOTE}</p>
       <button type="button" class="ghost" data-act="each" aria-expanded="${each}">${icon('pencil-simple')}${each ? 'Ocultar la lista' : 'Ver y corregir una a una'}</button>
-      ${each ? `<ul class="linkers powers">${list.map((x) => `<li><button type="button" class="ev" data-act="edit" data-id="${x.ev.id}"><span class="ev-t">${x.ev.period}ª ${fmtTime(x.ev.t)}</span><span class="ev-l">${esc(kind(x))}</span><b>${ENDS[x.end]}</b>${x.ev.adv ? '<small>corregida</small>' : ''}</button></li>`).join('')}</ul>` : ''}`
+      ${each ? `<ul class="linkers powers">${list.map((x) => `<li><button type="button" class="ev" data-act="edit" data-id="${x.ev.id}"><span class="ev-t">${x.ev.period}ª ${fmtTime(x.ev.t)}</span><span class="ev-l">${esc(kind(x))}</span><b>${ENDS[x.end]}</b>${x.manual ? '<small>corregida</small>' : ''}</button></li>`).join('')}</ul>` : ''}`
       : '<p class="hint">Saldrán aquí cuando haya expulsiones apuntadas.</p>'}</section>`;
   }
 

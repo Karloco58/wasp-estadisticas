@@ -2,9 +2,9 @@
 import { RULES } from './rules.js';
 
 export const FORMAT = 'wasp-estadisticas';
-// 2: tiros bloqueados. 3: contrafaltas y sitio de la portería. 4: contraataques, asistencias y superioridades corregidas.
+// 2: tiros bloqueados. 3: contrafaltas y sitio de la portería. 4: contraataques, asistencias y superioridades corregidas. 5: superioridad dicha en el gol.
 // Una app anterior avisa de que hay que actualizarla.
-export const VERSION = 4;
+export const VERSION = 5;
 export const MAX_CAPS = 15;
 export const POOL = { length: 25, width: 20 };
 
@@ -417,6 +417,7 @@ export function normalizeMatch(raw) {
         // Solo se guardan si se han apuntado: contraataque, quién da el pase y cómo acabó la superioridad.
         ...(isPlayGoal(e.type) && e.fast === true ? { fast: true } : {}),
         ...(isPlayGoal(e.type) && has(e.team, e.assist) && e.assist !== e.player ? { assist: e.assist } : {}),
+        ...(isPlayGoal(e.type) && ['yes', 'no'].includes(e.power) ? { power: e.power } : {}),
         ...(ACTIONS[e.type].rel === 'won' && e.type !== 'penFoul' && ['goal', 'pen', 'none', 'skip'].includes(e.adv) ? { adv: e.adv } : {}),
       };
     });

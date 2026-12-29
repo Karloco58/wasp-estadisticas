@@ -29,14 +29,32 @@ function ending(e, up) {
   return a.shot || ['loss', 'counter', 'steal', 'timeout'].includes(e.type) ? 'none' : null;
 }
 
+const LATE = 60; // segundos: hasta dónde se busca la expulsión de un gol marcado a mano
+const says = (e, v) => e.power === v && isPlayGoal(e.type);
+
+/** Goles en los que se ha dicho a mano que son en superioridad: Map expulsión -> gol, y los que no tienen expulsión. */
+function told(m, list) {
+  const linked = new Map();
+  const loose = [];
+  list.forEach((goal, i) => {
+    if (!says(goal, 'yes')) return;
+    const x = list.slice(0, i).reverse().find((e) => SHORT.has(e.type) && e.team !== goal.team && !linked.has(e) && elapsed(m, e, goal) <= LATE);
+    if (x) linked.set(x, goal);
+    else loose.push(goal);
+  });
+  return { linked, loose };
+}
+
 /** Lo que calcula la app: Map expulsión -> { end: 'goal', 'pen', 'none' o 'skip', by: la acción que la acaba }. */
-function guess(m, list) {
+function guess(m, list, linked) {
   const out = new Map();
-  const taken = new Set(); // un gol cuenta en una sola superioridad, la última que empezó
+  // Un gol cuenta en una sola superioridad, la última que empezó.
+  const taken = new Set(list.filter((e) => says(e, 'yes')));
   const span = rulesOf(m).exclusion;
   for (let i = list.length - 1; i >= 0; i--) {
     const x = list[i];
     if (!isExclusion(x.type)) continue;
+    if (linked.has(x)) { out.set(x, { end: 'goal', by: linked.get(x) }); continue; }
     const up = 1 - x.team;
     const near = (e) => e !== x && isExclusion(e.type) && Math.abs(elapsed(m, x, e)) <= TOGETHER;
     // La tercera falta puede estar apuntada dos veces: como expulsión y como definitiva.
@@ -48,7 +66,7 @@ function guess(m, list) {
       if (elapsed(m, x, e) > span) break;
       const how = ending(e, up);
       if (!how) continue;
-      if (how !== 'none' && !taken.has(e)) { taken.add(e); end = how; by = e; }
+      if (how !== 'none' && !taken.has(e) && !says(e, 'no')) { taken.add(e); end = how; by = e; }
       break;
     }
     out.set(x, { end, by });
@@ -56,27 +74,50 @@ function guess(m, list) {
   return out;
 }
 
-/** Una por expulsión: [{ ev, up, end, auto }]. `up` = equipo con uno más; `auto` = lo que calcula la app. */
+/**
+ * Las superioridades: [{ ev, up, end, auto, by, manual }]. `ev` es la expulsión, o el propio gol si se ha
+ * dicho a mano y no hay expulsión apuntada. `up` = equipo con uno más; `auto` = lo que calcula la app.
+ */
 export function advantages(m) {
   const list = sortedEvents(m);
-  const auto = guess(m, list);
-  return list.filter((e) => auto.has(e)).map((ev) => ({ ev, up: 1 - ev.team, end: ev.adv || auto.get(ev).end, auto: auto.get(ev).end, by: auto.get(ev).by }));
+  const { linked, loose } = told(m, list);
+  const auto = guess(m, list, linked);
+  return list.filter((e) => auto.has(e) || loose.includes(e)).map((ev) => {
+    if (loose.includes(ev)) return { ev, up: ev.team, end: 'goal', auto: 'goal', by: ev, manual: true };
+    const { end, by } = auto.get(ev);
+    const hand = linked.has(ev); // lo dicho en el gol manda sobre lo dicho en la expulsión
+    return { ev, up: 1 - ev.team, end: hand ? end : ev.adv || end, auto: end, by, manual: hand || Boolean(ev.adv) };
+  });
+}
+
+/** Goles en superioridad: Map gol -> la superioridad de la que salen. */
+export function goalLinks(m) {
+  const out = new Map();
+  const list = sortedEvents(m);
+  for (const x of advantages(m)) {
+    if (x.end !== 'goal') continue;
+    // Corregida a mano: es el siguiente gol de jugada de quien tenía uno más, si llega poco después.
+    const goal = x.auto === 'goal' ? x.by : list.slice(list.indexOf(x.ev) + 1).find((e) => e.team === x.up && isPlayGoal(e.type) && !says(e, 'no') && !out.has(e) && elapsed(m, x.ev, e) <= LATE);
+    if (goal) out.set(goal, x);
+  }
+  return out;
 }
 
 /**
- * Goles que llevan la marca en las listas: Map gol -> 'superioridad' o 'inferioridad'.
+ * Lo que dicen las listas: Map gol -> 'superioridad' o 'inferioridad'.
  * `own` = equipo que se sigue, o null si son los dos (entonces se dice desde quien marca).
  */
-export function powerGoals(m, own = null) {
-  const out = new Map();
-  const list = sortedEvents(m);
-  for (const { ev, up, end, auto, by } of advantages(m)) {
-    if (end !== 'goal') continue;
-    // Corregida a mano: es el siguiente gol de jugada de quien tenía uno más, si llega poco después.
-    const goal = auto === 'goal' ? by : list.slice(list.indexOf(ev) + 1).find((e) => e.team === up && isPlayGoal(e.type) && elapsed(m, ev, e) <= 60);
-    if (goal && !out.has(goal)) out.set(goal, own === null || own === up ? 'superioridad' : 'inferioridad');
+export const powerGoals = (m, own = null) => new Map([...goalLinks(m)].map(([g, { up }]) => [g, own === null || own === up ? 'superioridad' : 'inferioridad']));
+
+/** Aplica un cambio hecho a mano en `ev`. Si contradice lo dicho antes en su gol o en su expulsión, manda lo último. */
+export function applyByHand(m, ev, change) {
+  const pairs = [...goalLinks(m)];
+  change();
+  pairs.push(...goalLinks(m));
+  for (const [goal, { ev: x }] of pairs) {
+    if (goal === ev && x !== ev) x.adv = null;
+    if (x === ev && goal !== ev) goal.power = null;
   }
-  return out;
 }
 
 const side = () => ({ n: 0, goals: 0, pens: 0 });

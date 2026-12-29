@@ -1,8 +1,8 @@
 // Ventanas de edición: una acción, el reloj y los ajustes del partido.
 import {
-  ACTIONS, fmtTime, goToPeriod, isPlayGoal, isoDay, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
+  ACTIONS, fmtTime, goToPeriod, isPlayGoal, isoDay, onlyTeam, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
 } from './model.js';
-import { ENDS, advantages, isExclusion } from './power.js';
+import { ENDS, advantages, applyByHand, goalLinks, isExclusion } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { playerLabel } from './parts.js';
 import { RULES, actionLabel } from './rules.js';
@@ -18,7 +18,9 @@ export function editEvent(m, ev, done) {
   const d = structuredClone(ev);
   let time = fmtTime(d.t);
   // Con lo que se está cambiando en esta ventana, aunque aún no se haya guardado.
-  const auto = () => advantages({ ...m, events: m.events.map((x) => (x === ev ? { ...d, t: parseTime(time) ?? d.t, adv: null } : x)) }).find((x) => x.ev.id === d.id).auto;
+  const draft = () => ({ ...m, events: m.events.map((x) => (x === ev ? { ...d, t: parseTime(time) ?? d.t, adv: null, power: null } : x)) });
+  const auto = () => advantages(draft()).find((x) => x.ev.id === d.id).auto;
+  const inPower = () => [...goalLinks(draft()).keys()].some((g) => g.id === d.id);
   const s = sheet({
     title: 'Editar acción',
     wide: true,
@@ -30,6 +32,7 @@ export function editEvent(m, ev, done) {
         ${a.team ? '' : `<label>Jugador<select name="player">${playerOptions(m, d.team, d.player)}</select></label>`}
         ${a.rel ? `<label>${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'}<select name="rel">${playerOptions(m, 1 - d.team, d.rel)}</select></label>` : ''}
         ${isPlayGoal(d.type) && (m.only === null || m.only === d.team || d.assist) ? `<label>Asistencia<select name="assist"><option value="">Sin apuntar</option>${playerOrder(m, d.team).filter((p) => p.id !== d.player).map((p) => opt(p.id, playerLabel(m, d.team, p.id), p.id === d.assist)).join('')}</select></label>` : ''}
+        ${isPlayGoal(d.type) ? `<label>${onlyTeam(m) === 1 - d.team ? 'Recibido con uno menos' : 'Gol en superioridad'}<select name="power">${opt('', `Calculado: ${inPower() ? 'sí' : 'no'}`, !d.power)}${opt('yes', 'Sí', d.power === 'yes')}${opt('no', 'No', d.power === 'no')}</select></label>` : ''}
         ${isExclusion(d.type) ? `<label>Superioridad de ${esc(teamName(m, 1 - d.team))}<select name="adv">${opt('', `Calculado: ${ENDS[auto()].toLowerCase()}`, !d.adv)}${Object.entries(ENDS).map(([k, l]) => opt(k, l, k === d.adv)).join('')}</select></label>` : ''}
         <label>Parte<select name="period">${periodOptions(m, d.period)}</select></label>
         <label>Tiempo que quedaba<input name="time" inputmode="numeric" value="${esc(time)}" placeholder="7:35" autocomplete="off"></label>
@@ -45,7 +48,7 @@ export function editEvent(m, ev, done) {
     },
     change: (el) => {
       const v = el.value;
-      if (el.name === 'time') { time = v; if (isExclusion(d.type) && parseTime(v) !== null) s.paint(); return; }
+      if (el.name === 'time') { time = v; if ((isExclusion(d.type) || isPlayGoal(d.type)) && parseTime(v) !== null) s.paint(); return; }
       if (el.name === 'fast') { d.fast = el.checked; return; }
       if (el.name === 'note') { d.note = v; return; }
       if (el.name === 'team') { d.team = Number(v); d.player = null; d.rel = null; d.assist = null; }
@@ -72,10 +75,13 @@ export function editEvent(m, ev, done) {
         if (!a.pos) d.pos = null;
         if (!a.spot) d.spot = null;
         if (a.team) d.player = null;
-        if (!isPlayGoal(d.type)) { d.fast = false; d.assist = null; }
+        if (!isPlayGoal(d.type)) { d.fast = false; d.assist = null; d.power = null; }
         if (d.assist === d.player) d.assist = null;
         if (!isExclusion(d.type)) d.adv = null;
-        Object.assign(ev, d, { t });
+        const byHand = (d.power || null) !== (ev.power || null) || (d.adv || null) !== (ev.adv || null);
+        const save = () => Object.assign(ev, d, { t });
+        if (byHand) applyByHand(m, ev, save);
+        else save();
         s.close();
         done();
       }
