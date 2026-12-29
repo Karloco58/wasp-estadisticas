@@ -1,5 +1,5 @@
 // Nombres, números de gorro y quién estuvo en la portería.
-import { MAX_CAPS, byTime, fmtTime, parseTime, playerOrder, reassignSharedCaps, teamName, uid } from './model.js';
+import { MAX_CAPS, byTime, fmtTime, onlyTeam, parseTime, playerOrder, reassignSharedCaps, teamName, uid } from './model.js';
 import { assign, norm, person, sortedPeople, teamFromSide, updateCaps } from './squad.js';
 import { listMatches, listTeams, loadTeam, saveMatch, saveTeam } from './store.js';
 import { pairSheet, renamePerson } from './pair.js';
@@ -46,10 +46,14 @@ export function rosterView(m, { render, go }) {
       <button type="button" class="ghost" data-act="addp" data-team="${i}">${icon('plus')}Añadir jugador</button></section>`;
   }
 
+  /** Rival del que no se apuntan jugadores: solo hace falta el nombre. */
+  const rivalCard = (i) => `<section class="card"><h2>Rival</h2><input data-f="team" data-team="${i}" value="${esc(m.teams[i].name)}" placeholder="Nombre del rival" maxlength="40" aria-label="Nombre del rival" autocomplete="off">
+      <p class="hint">Sus jugadores no hacen falta. Si vais a apuntar los dos equipos, cámbialo en los ajustes del partido.</p></section>`;
+  const cards = () => { const one = onlyTeam(m); return one === null ? team(0) + team(1) : team(one) + rivalCard(1 - one); };
   const html = () => `<div class="page"><header class="bar">
       <button type="button" class="ghost sq" data-act="back" aria-label="Volver">${icon('arrow-left')}</button><h1>Equipos</h1>
       <button type="button" class="primary" data-act="back">${icon('check')}Listo</button></header>
-    <main class="split">${team(0)}${team(1)}</main></div>`;
+    <main class="split">${cards()}</main></div>`;
 
   function change(el) {
     const { f, team: ti, id, n } = el.dataset;

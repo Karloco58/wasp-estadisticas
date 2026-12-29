@@ -128,7 +128,7 @@ export function editSettings(m, done) {
     onClose: done,
     render: () => `<div class="form cols">
         ${[0, 1].map((i) => `<label>${i ? 'Equipo B (gorro azul)' : 'Equipo A (gorro blanco)'}<input name="name${i}" value="${esc(m.teams[i].name)}" placeholder="Equipo ${'AB'[i]}" maxlength="40" autocomplete="off"></label>`).join('')}
-        <label>Tomo datos de<select name="only">${opt('', 'Los dos equipos', m.only === null)}${[0, 1].map((i) => opt(i, `Solo ${teamName(m, i)}`, m.only === i)).join('')}</select></label>
+        <label>Apunto a<select name="only">${[0, 1].map((i) => opt(i, `Solo ${teamName(m, i)}`, m.only === i)).join('')}${opt('', 'Los dos equipos', m.only === null)}</select></label>
         <label>Fecha<input type="date" name="date" value="${isoDay(m.createdAt)}"></label>
         <label>Partes<input type="number" name="periods" min="1" max="8" value="${m.periods}"></label>
         <label>Minutos por parte<input type="number" name="minutes" min="1" max="99" value="${m.periodSeconds / 60}"></label></div>

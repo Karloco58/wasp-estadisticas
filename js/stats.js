@@ -1,38 +1,44 @@
 // Estadísticas de un partido: resumen, jugadores, campo y cronología.
 import {
-  ACTIONS, findPlayer, hasActivity, keeperOf, pct, playerOrder, score, shotZones, sortedEvents, stats, teamName,
+  ACTIONS, fieldItems, findPlayer, hasActivity, keeperOf, onlyTeam, pct, playerOrder, score, sortedEvents, stats, teamName,
 } from './model.js';
 import { saveMatch } from './store.js';
 import { shareMatch } from './share.js';
 import { editEvent, editSettings } from './edit.js';
 import { cap, capOf, eventRow, eventText, playerLabel } from './parts.js';
 import { keeperTable, statsTable } from './tables.js';
-import { goalPanel, halfPool, mark, pool, zonePick } from './pool.js';
+import { fieldPanel, goalPanel, zonePick } from './pool.js';
 import { esc, icon } from './ui.js';
 
-const TABS = [['resumen', 'Resumen'], ['jugadores', 'Jugadores'], ['campo', 'Campo'], ['porteria', 'Portería'], ['acciones', 'Acciones']];
-const MAPS = {
-  shot: ['Tiros', (e) => ACTIONS[e.type].shot],
-  foul: ['Expulsiones y penaltis hechos', (e) => ACTIONS[e.type].rel === 'won'],
-  counter: ['Contrafaltas', (e) => e.type === 'counter'],
-  loss: ['Balones perdidos', (e) => e.type === 'loss'],
-  steal: ['Balones robados', (e) => e.type === 'steal'],
-};
-
+const TABS = [['resumen', 'Resumen'], ['jugadores', 'Jugadores'], ['campo', 'Piscina'], ['porteria', 'Portería'], ['acciones', 'Acciones']];
 export function statsView(m, { render, go }) {
   let tab = 'resumen';
   let team = m.only ?? 0;
   let player = '';
-  let map = 'shot';
+  let side = ''; // piscina: '', 'attack' o 'defence'
+  let what = ''; // piscina: un solo tipo de acción
   let zones = false;
   let only = '';
   let picked = null;
   const commit = () => { saveMatch(m); render(); };
   const names = [teamName(m, 0), teamName(m, 1)];
 
-  const key = (type, text) => `<span><svg viewBox="-1 -1 2 2" aria-hidden="true">${mark(type, 0, 0, 0.7)}</svg>${text}</span>`;
   const pickedLine = (ev) => `<p class="picked">${esc(eventText(m, ev))} <button type="button" class="link" data-act="edit" data-id="${ev.id}">Editar</button></p>`;
-  const teamPick = () => `<div class="seg" role="group" aria-label="Equipo">${names.map((n, i) => `<button type="button" data-act="team" data-v="${i}" aria-pressed="${team === i}">${esc(n)}</button>`).join('')}</div>`;
+  const teamPick = () => (onlyTeam(m) !== null ? '' : `<div class="seg" role="group" aria-label="Equipo">${names.map((n, i) => `<button type="button" data-act="team" data-v="${i}" aria-pressed="${team === i}">${esc(n)}</button>`).join('')}</div>`);
+
+  /** Resumen de un solo equipo: del rival no se apunta casi nada y compararlo engañaría. */
+  function ownNumbers(st, i) {
+    const s = st.teams[i];
+    const k = [...st.keepers[i].values()].reduce((x, y) => ({ saves: x.saves + y.saves, conceded: x.conceded + y.conceded, penSaves: x.penSaves + y.penSaves }), { saves: 0, conceded: 0, penSaves: 0 });
+    const groups = [
+      ['Ataque', [['Goles', s.goals], ['Tiros', s.shots], ['Acierto en el tiro', pct(s.goals, s.shots)], ['Goles de penalti', `${s.penGoals}/${s.penShots}`], ['Se los paran', s.saved], ['Se los bloquean', s.blocked], ['Al palo', s.post], ['Fuera', s.out],
+        ['Expulsiones provocadas', s.exclWon], ['Penaltis provocados', s.penWon], ['Balones perdidos', s.loss], ['Contrafaltas', s.counter]]],
+      ['Defensa', [['Balones robados', s.steal], ['Tiros bloqueados', s.blocks], ['Contrafaltas provocadas', s.counterWon], ['Expulsiones de 20 s', s.excl], ['Penaltis hechos', s.penFoul], ['Exp. definitivas', s.definitive]]],
+      ['Portería', [['Paradas', k.saves], ['Goles recibidos', k.conceded], ['Acierto del portero', pct(k.saves, k.saves + k.conceded)], ['Penaltis parados', k.penSaves]]],
+    ];
+    const table = ([title, rows]) => `<h2>${title}</h2><table class="tb own"><tbody>${rows.map(([l, v]) => `<tr><th>${l}</th><td class="${v === 0 || v === '–' ? 'z' : ''}">${v}</td></tr>`).join('')}</tbody></table>`;
+    return `<div class="duo"><section class="card">${table(groups[0])}</section><section class="card">${table(groups[1])}${table(groups[2])}</section></div>`;
+  }
 
   function summary(st) {
     const [a, b] = st.teams;
@@ -48,14 +54,14 @@ export function statsView(m, { render, go }) {
       ['Goles de penalti', `${a.penGoals}/${a.penShots}`, `${b.penGoals}/${b.penShots}`, a.penGoals, b.penGoals],
       ['Expulsiones de 20 s', a.excl, b.excl], ['Penaltis hechos', a.penFoul, b.penFoul],
       ['Exp. definitivas', a.definitive, b.definitive],
-      ['Balones robados', a.steal, b.steal], ['Balones perdidos', a.loss, b.loss], ['Contrafaltas', a.counter, b.counter],
+      ['Balones robados', a.steal, b.steal], ['Contrafaltas provocadas', a.counterWon, b.counterWon], ['Balones perdidos', a.loss, b.loss], ['Contrafaltas', a.counter, b.counter],
     ];
     const bar = (v, max, side) => `<span class="bar-t ${side}"><i class="${side}" style="width:${max ? Math.round((100 * v) / max) : 0}%"></i></span>`;
     return `<section class="card"><h2>Goles por parte</h2><div class="scroll-x"><table class="tb"><thead><tr><th></th>${Array.from({ length: m.periods }, (_, i) => `<th>${i + 1}ª</th>`).join('')}<th>Total</th></tr></thead>
         <tbody>${[0, 1].map((i) => `<tr><th>${cap(i, '')}${esc(names[i])}</th>${Array.from({ length: m.periods }, (_, p) => `<td>${score(m, p + 1)[i]}</td>`).join('')}<td><b>${score(m)[i]}</b></td></tr>`).join('')}</tbody></table></div></section>
-      <section class="card"><h2>Comparación</h2><div class="cmp"><div class="cmp-h"><span>${cap(0, '')}${esc(names[0])}</span><span>${esc(names[1])}${cap(1, '')}</span></div>
+      ${onlyTeam(m) !== null ? ownNumbers(st, onlyTeam(m)) : `<section class="card"><h2>Comparación</h2><div class="cmp"><div class="cmp-h"><span>${cap(0, '')}${esc(names[0])}</span><span>${esc(names[1])}${cap(1, '')}</span></div>
         ${rows.map(([l, va, vb, na = va, nb = vb, max = Math.max(na, nb)]) => `<div class="cmp-r"><b>${va}</b>${bar(na, max, 'a')}<span>${l}</span>${bar(nb, max, 'b')}<b>${vb}</b></div>`).join('')}</div>
-        ${m.only === null ? '' : `<p class="hint">Solo se han tomado datos completos de ${esc(names[m.only])}.</p>`}</section>`;
+        ${m.only === null ? '' : `<p class="hint">Solo se han tomado datos completos de ${esc(names[m.only])}.</p>`}</section>`}`;
   }
 
   function playersTab(st) {
@@ -72,21 +78,11 @@ export function statsView(m, { render, go }) {
   }
 
   function fieldTab() {
-    const mine = m.events.filter((e) => e.team === team && MAPS[map][1](e) && (!player || e.player === player));
-    const placed = mine.filter((e) => e.pos);
-    const shots = map === 'shot';
-    const goals = mine.filter((e) => ACTIONS[e.type].shot === 'goal').length;
-    const label = (e) => eventText(m, e);
-    const chosen = placed.find((e) => e.id === picked);
+    const items = fieldItems(m, team, player || null);
+    const active = new Set(fieldItems(m, team).flatMap(({ ev }) => (ev.team === team ? ev.player : [ev.rel, ACTIONS[ev.type].spot && keeperOf(m, ev)])));
     return `<div class="filters">${teamPick()}
-        <select name="player" aria-label="Jugador"><option value="">Todos los jugadores</option>${playerOrder(m, team).filter((p) => p.name || m.events.some((e) => e.team === team && e.player === p.id)).map((p) => `<option value="${p.id}" ${p.id === player ? 'selected' : ''}>${esc(playerLabel(m, team, p.id))}</option>`).join('')}</select>
-        <select name="map" aria-label="Qué mostrar">${Object.entries(MAPS).map(([k, [l]]) => `<option value="${k}" ${k === map ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        ${shots ? zonePick() : ''}</div>
-      <section class="card map">${shots ? `<p class="lead"><b>${goals}</b> ${goals === 1 ? 'gol' : 'goles'} de <b>${mine.length}</b> ${mine.length === 1 ? 'tiro' : 'tiros'} (${pct(goals, mine.length)})</p>` : `<p class="lead"><b>${mine.length}</b> en total</p>`}
-        ${shots ? halfPool({ shots: placed, zones: zones ? shotZones(placed) : null, label }) : pool({ names, events: placed, label })}
-        ${shots && !zones ? `<div class="legend">${key('goal', 'Gol')}${key('save', 'Parado')}${key('block', 'Bloqueado')}${key('post', 'Palo')}${key('out', 'Fuera')}</div>` : ''}
-        ${chosen && !(shots && zones) ? pickedLine(chosen) : ''}
-        <p class="hint">${zones && shots ? 'Goles y tiros por zona, dentro y fuera de los 6 metros. ' : placed.length ? 'Toca una marca para ver la jugada. ' : ''}${mine.length - placed.length ? `${mine.length - placed.length} sin sitio marcado${shots ? ' (los penaltis no lo piden)' : ''}.` : ''}</p></section>`;
+        <select name="player" aria-label="Jugador"><option value="">Todos los jugadores</option>${playerOrder(m, team).filter((p) => p.name || active.has(p.id)).map((p) => `<option value="${p.id}" ${p.id === player ? 'selected' : ''}>${esc(playerLabel(m, team, p.id))}</option>`).join('')}</select></div>
+      <section class="card map">${fieldPanel({ items, side, what, zones, picked, label: (it) => eventText(m, it.ev), note: (it) => pickedLine(it.ev) })}</section>`;
   }
 
   // La portería que defiende el equipo elegido: qué para y por dónde le meten.
@@ -107,6 +103,7 @@ export function statsView(m, { render, go }) {
 
   function html() {
     const st = stats(m);
+    team = onlyTeam(m) ?? team;
     const [a, b] = score(m);
     const body = { resumen: () => summary(st), jugadores: () => playersTab(st), campo: fieldTab, porteria: goalTab,
       acciones: () => `<section class="card"><h2>Todas las acciones</h2>${m.events.length ? `<ol class="log">${sortedEvents(m).map((e) => eventRow(m, e)).join('')}</ol>` : '<p class="hint">Aún no hay acciones.</p>'}</section>` }[tab]();
@@ -129,6 +126,7 @@ export function statsView(m, { render, go }) {
     tab: (el) => { tab = el.dataset.v; player = ''; picked = null; render(); window.scrollTo(0, 0); },
     team: (el) => { team = Number(el.dataset.v); player = ''; picked = null; render(); },
     zones: (el) => { zones = Boolean(el.dataset.v); render(); },
+    side: (el) => { side = el.dataset.v; what = ''; picked = null; render(); },
     only: (el) => { only = el.dataset.v; render(); },
     mark: (el) => { picked = el.dataset.id; render(); },
     edit: (el) => editEvent(m, m.events.find((x) => x.id === el.dataset.id), commit),
@@ -137,6 +135,6 @@ export function statsView(m, { render, go }) {
     title: 'Estadísticas',
     html,
     act: (name, el) => acts[name]?.(el),
-    change: (el) => { if (el.name === 'player') player = el.value; if (el.name === 'map') map = el.value; picked = null; render(); },
+    change: (el) => { if (el.name === 'player') player = el.value; if (el.name === 'what') what = el.value; picked = null; render(); },
   };
 }

@@ -113,30 +113,45 @@ export function homeView({ render, go, app }) {
 
   function newMatch() {
     const squads = listTeams();
-    const pick = (n, label) => `<label>${label}${squads.length ? `<select name="squad-${n}"><option value="">Escribir el nombre</option>${squads.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>` : ''}<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off"></label>`;
+    // El equipo del último partido propio sale ya elegido.
+    const last = listMatches().find((m) => m.id !== DEMO_ID && m.only !== null);
+    const mine = last?.teams[last.only].ref || '';
+    const squadPick = (n, label, chosen = '') => (squads.length ? `<select name="squad-${n}" aria-label="${label}, equipo guardado"><option value="">Escribir el nombre</option>${squads.map((t) => `<option value="${t.id}" ${t.id === chosen ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : '');
+    const name = (n, label, hidden = false) => `<input name="${n}" maxlength="40" placeholder="Nombre (opcional)" aria-label="${label}, nombre" autocomplete="off" ${hidden ? 'hidden' : ''}>`;
+    const known = squads.some((t) => t.id === mine);
     const s = sheet({
       title: 'Nuevo partido',
       render: () => `<form class="form cols" id="new">
-          ${pick('a', 'Equipo A (gorro blanco)')}${pick('b', 'Equipo B (gorro azul)')}
-          <label>Tomo datos de<select name="only"><option value="">Los dos equipos</option><option value="0">Solo el equipo A</option><option value="1">Solo el equipo B</option></select></label>
+          <label>Tu equipo${squadPick('mine', 'Tu equipo', mine)}${name('mine', 'Tu equipo', known)}</label>
+          <label>Rival<span class="rival-squad" hidden>${squadPick('rival', 'Rival')}</span>${name('rival', 'Rival')}</label>
+          <label>Vuestro gorro<select name="side"><option value="0">Blanco</option><option value="1">Azul</option></select></label>
           <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="4" required></label>
           <label>Minutos<input type="number" name="minutes" min="1" max="99" value="8" required></label></div>
-          <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
-          <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
+          <details class="full"><summary>Más opciones</summary>
+            <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
+            <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
+            <label class="check"><input type="checkbox" name="both">Apuntar también a los jugadores del rival (mejor entre dos personas)</label></details>
           <div class="row end full"><button class="yellow big">${icon('play')}Empezar</button></div></form>`,
     });
-    s.el.addEventListener('change', (e) => {
-      if (e.target.name?.startsWith('squad-')) s.el.querySelector(`[name=${e.target.name.slice(6)}]`).hidden = Boolean(e.target.value);
+    const at = (n) => s.el.querySelector(`[name=${n}]`);
+    s.el.addEventListener('change', () => {
+      const both = at('both').checked;
+      s.el.querySelector('.rival-squad').hidden = !both;
+      at('mine').hidden = Boolean(at('squad-mine')?.value);
+      at('rival').hidden = both && Boolean(at('squad-rival')?.value);
     });
     s.el.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
+      const side = Number(f.get('side'));
+      const both = f.has('both');
+      const order = side ? ['rival', 'mine'] : ['mine', 'rival'];
       const m = createMatch({
-        names: [f.get('a'), f.get('b')], periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
-        only: f.get('only') === '' ? null : Number(f.get('only')), field: f.has('field'), goal: f.has('goal'),
+        names: order.map((n) => f.get(n)), periods: Number(f.get('periods')), minutes: Number(f.get('minutes')),
+        only: both ? null : side, field: f.has('field'), goal: f.has('goal'),
       });
       const matches = listMatches();
-      const skipped = ['a', 'b'].flatMap((n, i) => { const t = loadTeam(f.get(`squad-${n}`)); return t ? applyLineup(m, i, t, matches) : []; });
+      const skipped = order.flatMap((n, i) => { const t = (n === 'mine' || both) && loadTeam(f.get(`squad-${n}`)); return t ? applyLineup(m, i, t, matches) : []; });
       if (!saveMatch(m)) return;
       askPersistence();
       s.close();

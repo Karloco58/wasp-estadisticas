@@ -113,15 +113,20 @@ export function deleteDemo() {
 export function seedDemo() {
   const KEY = 'wasp:demo';
   try {
-    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos
-    if (done === '3') return;
+    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos; '3': sin contrafaltas provocadas
+    if (done === '4') return;
     const m = loadMatch(DEMO_ID);
+    if (done === '3') {
+      if (m && isPristineDemo(m)) localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(demoMatch()));
+      localStorage.setItem(KEY, '4');
+      return;
+    }
     if (done !== '2' && (m || !done)) {
       for (const t of demoTeams()) if (!loadTeam(t.id)) localStorage.setItem(TEAM + t.id, JSON.stringify(t));
       localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(m && !isPristineDemo(m) ? linkDemo(m) : demoMatch()));
     }
     putDemoTrainings();
-    localStorage.setItem(KEY, '3');
+    localStorage.setItem(KEY, '4');
   } catch (err) {
     console.error(err); // sin sitio para el ejemplo, la app sigue igual
   }

@@ -59,8 +59,7 @@ input::placeholder { color: var(--mute); }
 /* Panal */
 .live { gap: 0 8px; padding-left: max(4px, env(safe-area-inset-left)); padding-right: max(4px, env(safe-area-inset-right)); }
 .caps, .caps.t1 { background: none; border: 0; padding: 0 2px; }
-.caps h2 { padding-left: 4px; font-size: .95rem; } .caps h2 .sq { min-height: 36px; border-color: transparent; }
-.caps h2 .sq.on { background: var(--aqua); }
+.caps h2 { padding-left: 4px; font-size: .95rem; }
 /* Cada celda es un hexágono regular: el lado sale de lo que quepa a lo ancho o a lo alto, nunca se estira. */
 .live .caps.caps .grid { display: block; position: relative; container-type: size; }
 .capb { --w: min(25cqw, 21.65cqh); --x: -2; --y: 0; position: absolute; left: calc(50cqw + var(--x) * var(--w)); top: calc(var(--y) * var(--w) * .866); width: var(--w); height: calc(var(--w) * 1.1547); clip-path: var(--hex); background: none; isolation: isolate; transition: opacity .15s; }
@@ -184,11 +183,11 @@ body:has(.live) #toast { font-size: .88rem; max-width: min(36vw, 480px); }
   .core .yellow { min-width: 0; padding: 0 16px 0 10px; white-space: nowrap; flex: none; } .core .yellow .ico, .core:has(.yellow) .parts { display: none; }
 }
 @media (max-width: 640px) and (max-height: 720px) and (orientation: portrait) { .live, .live.only0, .live.only1 { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); } }
-/* Móvil en horizontal sin instalar: la barra del navegador deja unos 260 px. El nombre del equipo ya está arriba y la chincheta baja a la esquina libre del panal. */
+/* Móvil en horizontal sin instalar: la barra del navegador deja unos 260 px. El nombre del equipo ya está arriba. */
 @media (max-height: 325px) and (orientation: landscape) {
   .live.only0 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 72px; } .live.only1 { grid-template-columns: 72px minmax(0, 1.6fr) minmax(0, 1fr); }
   .hud { padding: 2px 8px 4px; } .hud .sq { min-height: 40px; } .core { height: 46px; }
-  .live .caps { position: relative; } .live .caps h2 { position: absolute; right: 0; bottom: 0; z-index: 1; padding: 0; } .live .caps h2 span, .live .caps.slim h2 { display: none; } .live .caps h2 .sq { width: 38px; }
+  .live .caps h2 { display: none; }
   .live .group .act { padding: 0 3px; } .live:not(.only0):not(.only1) .group .act:not(.main) { font-size: .76rem; } .live:not(.only0):not(.only1) .ev-x small { display: none; }
   .centre:has(.group) .msg p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .live .msg { min-height: 34px; } .live .msg button { min-height: 34px; }
@@ -277,3 +276,18 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 .versions ~ .menu { margin: 10px 0; }
 @media (max-height: 325px) and (orientation: landscape) { .live .group .act.act { --cut: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); clip-path: var(--cut); padding: 0 1px; } }
 .version { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 0 20px calc(20px + env(safe-area-inset-bottom)); color: var(--mute); font-size: .9rem; }
+
+/* Piscina completa: marcas finas y vivas. Con sitio de sobra no crecen con el dibujo. */
+.mk.won *, .mk.stop * { fill: var(--aqua); stroke: #06151c; stroke-width: .12; }
+.mk.counter *, .mk.counterWon * { fill: none; stroke: var(--foul); stroke-width: .24; } .mk.counterWon * { stroke: var(--aqua); }
+.mk.loss * { stroke: var(--foul); } .mk.steal * { stroke: var(--aqua); }
+.full .mk { transform-box: fill-box; transform-origin: center; } .full .mk * { stroke-width: .2; } .full .mk:is(.goal, .post, .won, .stop, .foul) * { stroke-width: .1; } .full .mk:is(.out, .loss, .steal) * { stroke-width: .24; }
+.full.some .mk { opacity: .85; } .full.many .mk { opacity: .6; }
+.map .full { max-height: max(70vh, 330px); }
+@media (min-width: 700px) and (min-height: 500px) { .full .mk { transform: scale(.72); } }
+.ends { max-width: max(93vh, 440px); margin: 0 auto; display: flex; justify-content: space-between; color: var(--mute); font-size: .9rem; padding-bottom: 4px; } .ends span:first-child::before { content: "← "; } .ends span:last-child::after { content: " →"; }
+.map > .filters + .lead { margin-top: 4px; }
+.tb.own td { text-align: right; } .card > .tb.own + h2 { margin-top: 18px; font-size: 1.2rem; }
+/* El portero tiene siete botones de defensa: en pantallas bajas el texto manda sobre el dibujo. */
+@media (max-height: 325px), (max-height: 660px) and (orientation: portrait) { .group .acts { gap: 3px; } .gk-acts .defence .act .ico { display: none; } }
+#new > label { align-content: start; } #new details label.check { min-height: 44px; }

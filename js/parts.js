@@ -17,7 +17,8 @@ export function playerLabel(m, team, id) {
 }
 export function eventText(m, ev) {
   const a = ACTIONS[ev.type];
-  const who = a.team ? teamName(m, ev.team) : `${teamName(m, ev.team)}, ${playerLabel(m, ev.team, ev.player)}`;
+  // De un rival que no se sigue nunca se sabe el gorro: no hace falta repetirlo.
+  const who = a.team || (!ev.player && m.only === 1 - ev.team) ? teamName(m, ev.team) : `${teamName(m, ev.team)}, ${playerLabel(m, ev.team, ev.player)}`;
   let text = `${ev.period}ª ${fmtTime(ev.t)} · ${a.label} · ${who}`;
   if (a.rel && ev.rel) text += `. ${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'} ${playerLabel(m, 1 - ev.team, ev.rel)}`;
   if (a.shot === 'save') text += `. Portero: ${playerLabel(m, 1 - ev.team, keeperOf(m, ev))}`;
