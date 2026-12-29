@@ -349,3 +349,17 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 /* Cómo llega el gol: superioridad, inferioridad o contraataque */
 .ev-l .how b { color: var(--aqua); font-weight: 600; font-style: normal; }
 @media (max-width: 640px) and (orientation: portrait) { .ev-l .how { display: block; font-size: .8rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; } }
+/* Reloj que arranca solo: cuenta atrás en dorado y botón para dejarlo parado */
+.core .hold { min-width: 42px; padding: 0; background: var(--edge); color: var(--ink); clip-path: none; margin-right: 3px; }
+.core .play.wait { flex-direction: column; gap: 0; min-width: 88px; padding: 0 12px 0 6px; line-height: 1.1; background: var(--gold); color: #1c1500; }
+.play.wait small { font-size: .74rem; font-weight: 600; white-space: nowrap; } .play.wait span { display: flex; align-items: center; gap: 4px; } .play.wait b { font-size: 1.15rem; font-variant-numeric: tabular-nums; white-space: nowrap; } .play.wait .ico { width: 1em; height: 1em; }
+.big-time.typing { color: var(--aqua); } .keypad button { font-family: var(--num); }
+@media (max-width: 640px) and (orientation: portrait) {
+  .clock-sheet { grid-template-columns: minmax(0, 1fr); }
+  .core:has(.wait) .time { font-size: 1.35rem; padding: 0 4px 6px 0; min-width: 0; } .core:has(.wait) .time small, .core:has(.wait) .parts { display: none; }
+  .core .hold { min-width: 38px; } .core .play.wait { min-width: 80px; padding: 0 10px 0 4px; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .sheet:has(.clock-sheet) header { padding: 2px 6px 0 16px; } .sheet:has(.clock-sheet) .sheet-body { padding-bottom: 8px; }
+  .keypad { gap: 3px; } .keypad button { min-height: 39px; } .keypad .hint { font-size: .8rem; }
+}

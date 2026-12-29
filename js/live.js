@@ -1,27 +1,28 @@
 // Pantalla de toma de datos: gorro → acción → (si quieres) sitio y quién la provoca.
 import { stayAwake } from './awake.js';
 import {
-  ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod, isPlayGoal,
-  keeperAt, onlyTeam, remaining, score, sortedEvents, startClock, stopClock, teamName,
+  ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, clockOn, findPlayer, fmtTime, goToPeriod, isPlayGoal,
+  keeperAt, onlyTeam, remaining, score, settleClock, sortedEvents, startClock, stopClock, teamName, waitLeft,
 } from './model.js';
-import { saveMatch } from './store.js';
+import { loadWaits, saveMatch } from './store.js';
 import { cap, eventRow, playerLabel } from './parts.js';
 import { powerGoals } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { editClock, editEvent, editSettings } from './edit.js';
-import { keeperIds, rulesOf, stopsClock } from './rules.js';
+import { clockAfter, keeperIds, rulesOf } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 export function liveView(m, { render, go }) {
-  let sel = null; // { team, player, period, t, left }: gorro tocado y el momento en que se tocó
+  let sel = null; // { team, player, ...moment() }: gorro tocado y el momento en que se tocó
   // Acción ya guardada a la que le faltan detalles: { ev, steps, who, field, title, name }.
   // `steps` = lo que queda por marcar en el dibujo, en orden: 'pos' (campo) y 'spot' (portería).
   // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player', 'rel' o 'assist').
   // `pass` = se puede apuntar quién da el pase.
   let pending = null;
   let step = null; // 'shot', 'pen' o 'more': segunda pantalla de acciones
-  let halted = false; // el reloj se ha parado solo y espera a que lo arranquen
-  let pause = null; // { period, t, left }: se está eligiendo qué equipo pide tiempo muerto
+  let halted = false; // el reloj se ha quedado parado y espera a que lo arranquen
+  let autoAt = 0; // cuándo ha arrancado solo por última vez
+  let pause = null; // moment(): se está eligiendo qué equipo pide tiempo muerto
   let timer;
   let wake = null;
 
@@ -121,14 +122,12 @@ export function liveView(m, { render, go }) {
   }
 
   const canShootout = () => { const [a, b] = score(m); return rulesOf(m).shootout && a === b; };
-  /** Tiempo real: la jugada se paró al tocar el gorro, no al acabar de apuntarla. */
-  function autoStop(type, from) {
-    if (!m.clock.running || !stopsClock(m, type) || from.period !== m.period) return;
-    stopClock(m);
-    if (m.clock.remaining <= 0) return;
-    m.clock.remaining = from.left;
-    halted = true;
-  }
+  /** El momento de un toque. La jugada se paró entonces, no al acabar de apuntarla. */
+  const moment = () => ({ period: m.period, left: remaining(m), t: Math.ceil(remaining(m)), at: Date.now(), auto: waitLeft(m) ? m.clock.auto : 0 });
+  const autoStop = (type, from) => { halted = clockAfter(m, type, from, loadWaits()) || (halted && !clockOn(m)); };
+  /** Si se ha cumplido la espera, el reloj ya corre. */
+  const settle = () => { const started = settleClock(m); if (started) autoAt = Date.now(); return started; };
+  const waitText = () => `${Math.ceil(waitLeft(m))} s`;
 
   const clockButton = () => {
     if (remaining(m) <= 0) {
@@ -137,17 +136,24 @@ export function liveView(m, { render, go }) {
         : canShootout() ? `<button type="button" class="yellow" data-act="shootout">Penaltis${icon('caret-right')}</button>`
           : `<button type="button" class="yellow" data-act="finish">${icon('flag-checkered')}Final</button>`;
     }
+    if (waitLeft(m)) {
+      return `<button type="button" class="hold" data-act="hold" aria-label="Dejar el reloj parado">${icon('pause')}</button>
+        <button type="button" class="play wait" data-act="toggle" aria-label="El reloj arranca solo enseguida. Arrancar ya"><small>Arranca en</small><span>${icon('play')}<b id="wait">${waitText()}</b></span></button>`;
+    }
     return `<button type="button" class="play ${m.clock.running ? 'run' : halted ? 'halted' : ''}" data-act="toggle" aria-label="${m.clock.running ? 'Parar el reloj' : 'Arrancar el reloj'}">${icon(m.clock.running ? 'pause' : 'play')}</button>`;
   };
 
+  const core = () => `<button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${clockButton()}
+          <div class="parts" aria-label="${m.period}ª parte de ${m.periods}">${Array.from({ length: m.periods }, (_, i) => `<i ${i + 1 === m.period ? 'id="part"' : ''} style="--f:${i + 1 < m.period ? 1 : i + 1 > m.period ? 0 : 1 - remaining(m) / m.periodSeconds}"></i>`).join('')}</div>`;
+
   function html() {
+    settle();
     const [a, b] = score(m);
     return `<div class="live ${m.only === null ? '' : `only${m.only}`} ${[0, 1].every((i) => !tracked(i) || capList(m, i).length <= 13) ? 'few' : ''}">
       <header class="hud">
         <button type="button" class="ghost sq" data-act="home" aria-label="Volver a los partidos">${icon('arrow-left')}</button>
         <div class="side a"><span class="tn">${esc(teamName(m, 0))}</span><b>${a}</b></div>
-        <div class="core"><button type="button" class="time" data-act="clock" aria-label="Editar el reloj"><small>${m.period}ª</small><span id="time">${fmtTime(remaining(m))}</span></button>${clockButton()}
-          <div class="parts" aria-label="${m.period}ª parte de ${m.periods}">${Array.from({ length: m.periods }, (_, i) => `<i ${i + 1 === m.period ? 'id="part"' : ''} style="--f:${i + 1 < m.period ? 1 : i + 1 > m.period ? 0 : 1 - remaining(m) / m.periodSeconds}"></i>`).join('')}</div></div>
+        <div class="core">${core()}</div>
         <div class="side b"><b>${b}</b><span class="tn">${esc(teamName(m, 1))}</span></div>
         <div class="tools">
           <button type="button" class="ghost sq" data-act="undo" ${m.events.length ? '' : 'disabled'} aria-label="Deshacer la última acción">${icon('arrow-counter-clockwise')}</button>
@@ -213,8 +219,18 @@ export function liveView(m, { render, go }) {
   const acts = {
     home: () => go(''),
     menu,
-    clock: () => editClock(m, commit),
-    toggle: () => { halted = false; (m.clock.running ? stopClock : startClock)(m); commit(); },
+    // Al cambiar el reloj, el momento del gorro ya tocado deja de valer.
+    clock: () => { sel = null; step = null; pause = null; editClock(m, () => { if (clockOn(m)) halted = false; commit(); }); },
+    toggle: () => {
+      settle();
+      // Quien iba a darle a arrancar justo cuando ha arrancado solo no quiere pararlo.
+      if (m.clock.running && Date.now() - autoAt < 700) { render(); return; }
+      halted = false;
+      for (const from of [sel, pause]) if (from) from.auto = 0;
+      (m.clock.running ? stopClock : startClock)(m);
+      commit();
+    },
+    hold: () => { stopClock(m); halted = true; commit(); },
     next: () => {
       const was = m.swapped;
       goToPeriod(m, m.period + 1);
@@ -239,11 +255,11 @@ export function liveView(m, { render, go }) {
       pending = null;
       step = null;
       pause = null;
-      sel = sel && sel.team === team && sel.player === player ? null : { team, player, period: m.period, left: remaining(m), t: Math.ceil(remaining(m)) };
+      sel = sel && sel.team === team && sel.player === player ? null : { team, player, ...moment() };
       render();
     },
     cancel: () => { reset(); render(); },
-    pause: () => { reset(); pause = { period: m.period, left: remaining(m), t: Math.ceil(remaining(m)) }; render(); },
+    pause: () => { reset(); pause = moment(); render(); },
     timeout: (el) => {
       const team = Number(el.dataset.team);
       autoStop('timeout', pause);
@@ -290,6 +306,16 @@ export function liveView(m, { render, go }) {
   /* ----- Reloj en marcha y pantalla encendida ----- */
 
   const tick = () => {
+    if (settle()) {
+      // Solo se repinta el reloj: así no se pierde un toque que esté a medias en otro sitio.
+      const box = document.querySelector('.hud .core');
+      if (box) box.innerHTML = core();
+      navigator.vibrate?.(30);
+    }
+    if (waitLeft(m)) {
+      const el = document.getElementById('wait');
+      if (el) el.textContent = waitText();
+    }
     if (!m.clock.running) return;
     const left = remaining(m);
     const el = document.getElementById('time');

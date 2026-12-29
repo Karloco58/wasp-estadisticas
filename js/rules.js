@@ -1,5 +1,5 @@
 // Reglamentos y tanda de penaltis. Sin pantalla: se puede probar con `node --test`.
-import { ACTIONS, keeperAt } from './model.js';
+import { ACTIONS, clockOn, keeperAt, pauseClock, remaining, startClock, stopClock, waitLeft } from './model.js';
 
 /**
  * `exclusion`: segundos de expulsión; `realTime`: el reloj se para en las interrupciones;
@@ -29,6 +29,49 @@ export const actionLabel = (m, type) => (type === 'excl' ? `Expulsión ${rulesOf
 export function stopsClock(m, type) {
   const a = ACTIONS[type];
   return rulesOf(m).realTime && Boolean(a.shot === 'goal' || a.out || a.team || a.personal);
+}
+
+/* ---------- Arranque solo ---------- */
+
+/**
+ * Segundos que pasan desde que se para el juego hasta que se reanuda. El tiempo muerto es un minuto
+ * (RFEN, art. 5.2); los demás son estimaciones, para afinar con partidos reales.
+ */
+export const WAITS = {
+  goal: { label: 'Gol', seconds: 20 },
+  excl: { label: 'Expulsión', seconds: 5 },
+  penFoul: { label: 'Penalti pitado', seconds: 20 },
+  out: { label: 'Expulsión definitiva o roja', seconds: 15 },
+  timeout: { label: 'Tiempo muerto', seconds: 60 },
+};
+export const MAX_WAIT = 300;
+/** Esperas guardadas en el dispositivo, revisadas: `on` = arranca solo. */
+export function normalizeWaits(raw) {
+  const out = { on: raw?.on !== false };
+  for (const [k, w] of Object.entries(WAITS)) {
+    const n = raw?.[k];
+    out[k] = Number.isFinite(n) ? Math.min(MAX_WAIT, Math.max(0, Math.round(n))) : w.seconds;
+  }
+  return out;
+}
+const waitKind = (type) => (ACTIONS[type].shot === 'goal' ? 'goal' : WAITS[type] ? type : 'out');
+/** Un penalti que no es gol: se ha lanzado, así que el juego ya corre. */
+const isMissedPenalty = (type) => Boolean(ACTIONS[type].penalty) && ACTIONS[type].shot !== 'goal';
+
+/**
+ * Lo que hace el reloj al apuntar una acción. `from` es el momento del toque: { period, left, at, auto },
+ * con `at` la hora y `auto` la espera que hubiera entonces. La espera cuenta desde el toque y nunca
+ * acorta otra más larga (una roja en un tiempo muerto). Un reloj parado a mano no se toca.
+ * Devuelve true si queda parado sin arranque automático.
+ */
+export function clockAfter(m, type, from, waits, now = Date.now()) {
+  if (from.period !== m.period || !clockOn(m)) return false;
+  if (rulesOf(m).realTime && isMissedPenalty(type) && waitLeft(m, now)) { startClock(m, now); return false; }
+  if (!stopsClock(m, type)) return false;
+  if (remaining(m, now) <= 0) { stopClock(m, now); return false; }
+  if (!waits.on) { stopClock(m, now); m.clock.remaining = from.left; return true; }
+  pauseClock(m, from.left, Math.max(from.auto || 0, from.at + waits[waitKind(type)] * 1000));
+  return false;
 }
 
 /* ---------- Tanda de penaltis ---------- */

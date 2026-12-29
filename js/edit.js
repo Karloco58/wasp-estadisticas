@@ -1,11 +1,12 @@
 // Ventanas de edición: una acción, el reloj y los ajustes del partido.
 import {
-  ACTIONS, fmtTime, goToPeriod, isPlayGoal, isoDay, onlyTeam, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
+  ACTIONS, clockOn, fmtTime, goToPeriod, isPlayGoal, isoDay, onlyTeam, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName, waitLeft,
 } from './model.js';
 import { ENDS, advantages, applyByHand, goalLinks, isExclusion } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { playerLabel } from './parts.js';
-import { RULES, actionLabel } from './rules.js';
+import { MAX_WAIT, RULES, WAITS, actionLabel, normalizeWaits, rulesOf } from './rules.js';
+import { loadWaits, saveWaits } from './store.js';
 import { esc, icon, sheet, toast } from './ui.js';
 
 const opt = (value, label, on) => `<option value="${esc(value)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
@@ -89,54 +90,125 @@ export function editEvent(m, ev, done) {
   });
 }
 
+/** Cuánto espera el reloj antes de arrancar solo, según lo que lo haya parado. */
+export function editWaits(done = () => {}) {
+  const w = loadWaits();
+  const s = sheet({
+    title: 'El reloj arranca solo',
+    onClose: done,
+    render: () => `<label class="check"><input type="checkbox" name="on" ${w.on ? 'checked' : ''}>Arrancar solo después de cada parada</label>
+      <div class="form cols waits">${Object.entries(WAITS).map(([k, r]) => `<label>${r.label}, segundos<input type="number" inputmode="numeric" name="${k}" min="0" max="${MAX_WAIT}" value="${w[k]}" ${w.on ? '' : 'disabled'}></label>`).join('')}</div>
+      <p class="hint">Se cuentan desde que tocas el gorro. Valen para todos los partidos federados de este dispositivo.</p>
+      <div class="row"><button type="button" class="ghost" data-act="reset">Como venían</button><span class="grow"></span>
+        <button type="button" class="primary" data-act="close">${icon('check')}Listo</button></div>`,
+    change: (el) => {
+      if (el.name === 'on') w.on = el.checked;
+      else if (el.value.trim()) Object.assign(w, normalizeWaits({ ...w, [el.name]: Number(el.value) }));
+      saveWaits(w);
+      if (el.name === 'on') s.paint();
+      else el.value = w[el.name];
+    },
+    act: () => { Object.assign(w, normalizeWaits(null)); saveWaits(w); s.paint(); },
+  });
+}
+
 export function editClock(m, done) {
   let timer;
   let before = null; // parte y reloj de antes de cambiar de parte, por si fue sin querer
+  let typed = ''; // cifras tocadas en el teclado: 520 es 5:20
   const back = () => { Object.assign(m, before); before = null; };
+  const full = m.periodSeconds >= 600 ? 4 : 3; // con estas cifras el tiempo ya está completo
+  const typedTime = () => `${Number(typed.slice(0, -2))}:${typed.slice(-2).padStart(2, '0')}`;
+  const isOn = () => m.clock.running || (clockOn(m) && !waitLeft(m));
+  const toggleLabel = () => (isOn() ? `${icon('pause')}Parar` : `${icon('play')}${waitLeft(m) ? `Arrancar ya (${Math.ceil(waitLeft(m))} s)` : 'Arrancar'}`);
+  // Se cambia solo lo justo, sin repintar la ventana, para no perder toques seguidos.
+  const refresh = () => {
+    const out = s.el.querySelector('.big-time');
+    if (!out) return;
+    out.textContent = typed ? typedTime() : fmtTime(remaining(m));
+    out.classList.toggle('typing', Boolean(typed));
+    const b = s.el.querySelector('[data-act=toggle]');
+    const label = toggleLabel();
+    if (b.dataset.label !== label) { b.innerHTML = label; b.dataset.label = label; }
+  };
+  const apply = () => {
+    if (!typed) return;
+    const text = typedTime();
+    const t = parseTime(text);
+    typed = '';
+    if (t === null || t > m.periodSeconds) {
+      refresh();
+      toast(t === null ? `${text} no existe. Prueba otra vez.` : `Cada parte dura ${fmtTime(m.periodSeconds)}. Prueba otra vez.`);
+      return;
+    }
+    const old = remaining(m);
+    const was = { ...m.clock };
+    const { period } = m;
+    setClock(m, t);
+    s.close();
+    if (before) return; // al cerrar ya sale el aviso de que ha cambiado la parte
+    toast(`Reloj en ${fmtTime(t)}`, { label: 'Deshacer', run: () => {
+      if (m.period !== period) return;
+      if (t === 0) m.clock = was; // a cero se para: vuelve como estaba
+      else setClock(m, old + remaining(m) - t);
+      done();
+    } });
+  };
+  const digit = (n) => { typed = (typed + n).slice(-4); if (typed.length >= full) apply(); else refresh(); };
   const s = sheet({
     title: 'Reloj',
+    wide: true,
     onClose: () => {
       clearInterval(timer);
       done();
       if (before) toast(`Ahora es la ${m.period}ª parte`, { label: 'Deshacer', run: () => { back(); done(); } });
     },
-    render: () => `<div class="clock-edit">
+    render: () => `<div class="clock-sheet"><div class="clock-main">
+      <div class="clock-edit">
         <button type="button" class="ghost" data-act="add" data-n="-10">−10 s</button>
         <button type="button" class="ghost" data-act="add" data-n="-1">−1 s</button>
-        <output class="big-time">${fmtTime(remaining(m))}</output>
+        <output class="big-time ${typed ? 'typing' : ''}">${typed ? typedTime() : fmtTime(remaining(m))}</output>
         <button type="button" class="ghost" data-act="add" data-n="1">+1 s</button>
         <button type="button" class="ghost" data-act="add" data-n="10">+10 s</button></div>
-      <div class="row center"><button type="button" class="primary" data-act="toggle">${m.clock.running ? `${icon('pause')}Parar` : `${icon('play')}Arrancar`}</button>
+      <div class="row center"><button type="button" class="primary" data-act="toggle">${toggleLabel()}</button>
         ${before ? `<button type="button" class="ghost" data-act="back">${icon('arrow-counter-clockwise')}Volver a la ${before.period}ª, ${fmtTime(remaining(before))}</button>` : `<button type="button" class="ghost" data-act="reset">Volver a ${fmtTime(m.periodSeconds)}</button>`}</div>
-      <div class="form cols"><label>Poner un tiempo exacto<input name="exact" inputmode="numeric" placeholder="5:42" autocomplete="off"></label>
-        <label>Parte<select name="period">${periodOptions(m, m.period)}</select></label></div>
-      <p class="hint">Al cambiar de parte el reloj vuelve a ${fmtTime(m.periodSeconds)} y se queda parado.</p>`,
+      <div class="clock-foot"><label>Parte<select name="period">${periodOptions(m, m.period)}</select></label>
+        ${rulesOf(m).realTime ? '<button type="button" class="link" data-act="waits">Cuándo arranca solo</button>' : ''}</div></div>
+      <div class="keypad" role="group" aria-label="Poner lo que marca el reloj de la piscina">
+        <p class="hint">Marca lo que pone el de la piscina: ${full === 3 ? '5, 2, 0 es 5:20' : '0, 5, 2, 0 es 5:20'}</p>
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-act="digit" data-n="${n}">${n}</button>`).join('')}
+        <button type="button" class="ghost" data-act="erase" aria-label="Borrar la última cifra">${icon('arrow-left')}</button>
+        <button type="button" data-act="digit" data-n="0">0</button>
+        <button type="button" class="ghost" data-act="apply" aria-label="Poner este tiempo">${icon('check')}</button></div></div>`,
     change: (el) => {
-      if (el.name === 'period') {
-        before ??= { period: m.period, clock: { ...m.clock }, swapped: m.swapped };
-        if (Number(el.value) === before.period) back();
-        else goToPeriod(m, Number(el.value));
-      }
-      if (el.name === 'exact' && el.value.trim()) {
-        const t = parseTime(el.value);
-        if (t === null) { toast('Escribe el tiempo así: 5:42'); return; }
-        setClock(m, t);
-        return; // el contador se refresca solo
-      }
-      if (el.name === 'period') s.paint();
-    },
-    act: (name, el) => {
-      if (name === 'add') setClock(m, remaining(m) + Number(el.dataset.n));
-      if (name === 'reset') setClock(m, m.periodSeconds);
-      if (name === 'back') back();
-      if (name === 'toggle') (m.clock.running ? stopClock : startClock)(m);
+      if (el.name !== 'period') return;
+      typed = '';
+      before ??= { period: m.period, clock: { ...m.clock }, swapped: m.swapped };
+      if (Number(el.value) === before.period) back();
+      else goToPeriod(m, Number(el.value));
       s.paint();
     },
+    act: (name, el) => {
+      if (name === 'digit') { digit(el.dataset.n); return; }
+      if (name === 'erase') { typed = typed.slice(0, -1); refresh(); return; }
+      if (name === 'apply') { apply(); return; }
+      if (name === 'waits') { editWaits(); return; }
+      typed = '';
+      if (name === 'add') setClock(m, remaining(m) + Number(el.dataset.n));
+      if (name === 'reset') setClock(m, m.periodSeconds);
+      if (name === 'back') { back(); s.paint(); }
+      if (name === 'toggle') (isOn() ? stopClock : startClock)(m);
+      refresh();
+    },
   });
-  timer = setInterval(() => {
-    const out = s.el.querySelector('.big-time');
-    if (out) out.textContent = fmtTime(remaining(m));
-  }, 200);
+  // Con teclado de ordenador también se puede escribir.
+  s.el.addEventListener('keydown', (e) => {
+    if (e.target.matches('select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^\d$/.test(e.key)) digit(e.key);
+    else if (e.key === 'Backspace') { typed = typed.slice(0, -1); refresh(); }
+    else if (e.key === 'Enter' && typed) { e.preventDefault(); apply(); }
+  });
+  timer = setInterval(refresh, 200);
 }
 
 export function editSettings(m, done) {
@@ -153,6 +225,7 @@ export function editSettings(m, done) {
       <label class="check"><input type="checkbox" name="field" ${m.field ? 'checked' : ''}>Marcar el sitio en el campo</label>
       <label class="check"><input type="checkbox" name="goal" ${m.goal ? 'checked' : ''}>Marcar en la portería dónde va el tiro</label>
       <label class="check"><input type="checkbox" name="swapped" ${m.swapped ? 'checked' : ''}>${esc(teamName(m, 0))} defiende la portería de la derecha</label>
+      ${rulesOf(m).realTime ? `<div class="row"><button type="button" class="ghost" data-act="waits">${icon('timer')}Cuándo arranca solo el reloj</button></div>` : ''}
       <div class="row end"><button type="button" class="primary" data-act="close">${icon('check')}Listo</button></div>`,
     change: (el) => {
       const n = Number(el.value);
@@ -179,10 +252,12 @@ export function editSettings(m, done) {
         const old = m.periodSeconds;
         m.periodSeconds = Math.round(n) * 60;
         // Si la parte aún no ha empezado, el reloj sigue al ajuste.
-        if (!m.clock.running && m.clock.remaining === old) setClock(m, m.periodSeconds);
+        if (!clockOn(m) && m.clock.remaining === old) setClock(m, m.periodSeconds);
         for (const t of m.teams) for (const k of t.keepers) if (k.t === old) k.t = m.periodSeconds;
       }
+      if (el.name === 'rules') s.paint();
     },
+    act: (name) => { if (name === 'waits') editWaits(); },
   });
 }
 

@@ -123,17 +123,39 @@ export function capList(m, team) {
 
 /* ---------- Reloj (cuenta atrás) ---------- */
 
+// `clock.auto`, si está, es la hora a la que el reloj arranca solo. Todo se deduce de esa hora, así que
+// da igual que el móvil se bloquee o que se cambie de pantalla durante la espera.
 export function remaining(m, now = Date.now()) {
   const c = m.clock;
-  return c.running ? Math.max(0, c.remaining - Math.max(0, now - c.startedAt) / 1000) : c.remaining;
+  const since = c.running ? c.startedAt : c.auto;
+  return since ? Math.max(0, c.remaining - Math.max(0, now - since) / 1000) : c.remaining;
+}
+/** Segundos que faltan para que arranque solo; 0 si no está esperando. */
+export const waitLeft = (m, now = Date.now()) => (!m.clock.running && m.clock.auto > now ? (m.clock.auto - now) / 1000 : 0);
+/** En marcha o a punto de arrancar solo: nadie lo ha parado a mano. */
+export const clockOn = (m) => m.clock.running || Boolean(m.clock.auto);
+/** Si la espera ya se ha cumplido, lo deja en marcha desde el momento justo. Dice si acaba de arrancar. */
+export function settleClock(m, now = Date.now()) {
+  const { auto, running } = m.clock;
+  if (running || !auto || auto > now) return false;
+  delete m.clock.auto;
+  m.clock.startedAt = auto;
+  m.clock.running = true;
+  return true;
+}
+/** Lo para en `left` segundos y lo deja listo para arrancar solo a la hora `auto`. */
+export function pauseClock(m, left, auto) {
+  m.clock = { running: false, remaining: left, startedAt: 0, auto };
 }
 export function setClock(m, seconds, now = Date.now()) {
+  settleClock(m, now);
   m.clock.remaining = clamp(seconds, 0, 5999);
   m.clock.startedAt = now;
-  if (m.clock.remaining === 0) m.clock.running = false;
+  if (m.clock.remaining === 0) { m.clock.running = false; delete m.clock.auto; }
 }
 export function startClock(m, now = Date.now()) {
   if (m.clock.remaining <= 0) return;
+  delete m.clock.auto;
   m.clock.startedAt = now;
   m.clock.running = true;
   m.finished = false; // si el reloj corre, el partido se está jugando
@@ -141,6 +163,7 @@ export function startClock(m, now = Date.now()) {
 export function stopClock(m, now = Date.now()) {
   m.clock.remaining = remaining(m, now);
   m.clock.running = false;
+  delete m.clock.auto;
 }
 export function goToPeriod(m, period) {
   const secondHalf = (p) => p > m.periods / 2;
@@ -436,6 +459,7 @@ export function normalizeMatch(raw) {
       running: c.running === true,
       remaining: Number.isFinite(c.remaining) ? clamp(c.remaining, 0, 5999) : periodSeconds,
       startedAt: int(c.startedAt, 0, 1e14, 0),
+      ...(c.running !== true && c.auto > 0 ? { auto: int(c.auto, 1, 1e14, 1) } : {}),
     },
     teams, events, shootout,
   };

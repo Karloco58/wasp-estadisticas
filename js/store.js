@@ -1,6 +1,7 @@
 // Los partidos viven en el almacenamiento del navegador, una entrada por partido.
 // Se escribe en cada toque, así que cerrar la app a medias no pierde nada.
-import { normalizeMatch, remaining } from './model.js';
+import { clockOn, normalizeMatch, remaining } from './model.js';
+import { normalizeWaits } from './rules.js';
 import { normalizeTeam, sidesOf } from './squad.js';
 import { normalizeTraining } from './training.js';
 import { WASP_TEAM, demoTrainings, waspTeam } from './demo-training.js';
@@ -60,7 +61,14 @@ export function listMatches() {
 }
 
 /** Alguna parte se está jugando ahora mismo. Un reloj olvidado que ya llegó a cero no cuenta. */
-export const clockRunning = () => listMatches().some((m) => m.clock.running && !m.finished && remaining(m) > 0);
+export const clockRunning = () => listMatches().some((m) => clockOn(m) && !m.finished && remaining(m) > 0);
+
+/* Esperas del reloj que arranca solo: valen para todos los partidos de este dispositivo. */
+const WAITS_KEY = 'wasp:esperas';
+export function loadWaits() {
+  try { return normalizeWaits(JSON.parse(localStorage.getItem(WAITS_KEY))); } catch { return normalizeWaits(null); }
+}
+export const saveWaits = (w) => write(WAITS_KEY, normalizeWaits(w));
 
 /** Lo guardado que no se puede abrir: [{ key, raw }]. */
 export function listDamaged() {

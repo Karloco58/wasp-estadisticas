@@ -130,7 +130,7 @@ export function homeView({ render, go, app }) {
           <label>Vuestro gorro<select name="side"><option value="0">Blanco</option><option value="1">Azul</option></select></label>
           <div class="two"><label>Partes<input type="number" name="periods" min="1" max="8" value="${r.periods}" required></label>
           <label>Minutos<input type="number" name="minutes" min="1" max="99" value="${r.minutes}" required></label></div>
-          ${r.realTime ? '<p class="hint full">A tiempo real: el reloj se para solo al apuntar un gol, una expulsión, un penalti o un tiempo muerto. Tú lo arrancas cuando se reanuda. Si hay empate, tienes la tanda de penaltis.</p>' : ''}
+          ${r.realTime ? '<p class="hint full">A tiempo real: el reloj se para solo al apuntar un gol, una expulsión, un penalti o un tiempo muerto. Luego arranca solo a los pocos segundos. Si hay empate, tienes la tanda de penaltis.</p>' : ''}
           <details class="full"><summary>Más opciones</summary>
             <label class="check"><input type="checkbox" name="field" checked>Marcar el sitio en el campo</label>
             <label class="check"><input type="checkbox" name="goal" checked>Marcar en la portería dónde va el tiro</label>
