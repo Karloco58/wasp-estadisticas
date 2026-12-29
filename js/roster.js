@@ -20,7 +20,7 @@ export function rosterView(m, { render, go }) {
     saveMatch(m);
     if (squad) { updateCaps(squad, listMatches(), m); saveTeam(squad); }
   };
-  const inUse = (team, id) => m.events.some((e) => (e.team === team ? e.player : e.rel) === id) || m.teams[team].keepers.some((k) => k.player === id);
+  const inUse = (team, id) => m.events.some((e) => (e.team === team ? e.player : e.rel) === id || (e.team === team && e.assist === id)) || m.teams[team].keepers.some((k) => k.player === id);
 
   function team(i) {
     const t = m.teams[i];

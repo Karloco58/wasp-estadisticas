@@ -6,7 +6,8 @@ import { trainingCard } from './coach.js';
 import { pairSheet, renamePerson } from './pair.js';
 import { cap, eventText } from './parts.js';
 import { MANY_SHOTS, fieldPanel, goalPanel, zonePick } from './pool.js';
-import { keeperTable, statsTable } from './tables.js';
+import { keeperTable, periodTable, statsTable, teamCards } from './tables.js';
+import { byPeriod } from './power.js';
 import { openPlayerReport, reportMenu } from './report-view.js';
 import { shootoutScore } from './rules.js';
 import { esc, icon, sheet, toast } from './ui.js';
@@ -55,7 +56,8 @@ export function teamView(team, { render, go }) {
     return `<div class="filters">${filterButton(team, sides)}<button type="button" class="ghost" data-act="report">${icon('download-simple')}PDF y Excel</button></div>
       <section class="card"><h2>Jugadores</h2>${statsTable([...rows.map((r) => ({ head: name(r.p), lead: [r.list.length], s: r.s })), { head: 'Total', lead: [''], s: sum(rows).s }], ['Partidos'])}
         <p class="hint">Toca un nombre para ver su ficha. Cuentan los partidos en los que tiene alguna acción apuntada. Lo apuntado con «?» no sale aquí.</p></section>
-      ${ks.length ? `<section class="card"><h2>Porteros</h2>${keeperTable(ks.map((r) => ({ head: name(r.p), k: r.k })))}</section>` : ''}`;
+      ${ks.length ? `<section class="card"><h2>Porteros</h2>${keeperTable(ks.map((r) => ({ head: name(r.p), k: r.k })))}</section>` : ''}
+      ${teamCards(sides.filter((x) => isIn(team, x)))}`;
   }
 
   function matchList() {
@@ -141,6 +143,7 @@ export function teamView(team, { render, go }) {
 
 const METRICS = {
   goals: ['Goles', (r) => r.s.goals], shots: ['Tiros', (r) => r.s.shots], rate: ['Efectividad en el tiro (%)', (r) => (r.s.shots ? Math.round((100 * r.s.goals) / r.s.shots) : null)],
+  assists: ['Asistencias', (r) => r.s.assists], fastGoals: ['Goles de contraataque', (r) => r.s.fastGoals],
   exclWon: ['Expulsiones provocadas', (r) => r.s.exclWon], penWon: ['Penaltis provocados', (r) => r.s.penWon], loss: ['Balones perdidos', (r) => r.s.loss], counter: ['Contrafaltas', (r) => r.s.counter],
   steal: ['Balones robados', (r) => r.s.steal], counterWon: ['Contrafaltas provocadas', (r) => r.s.counterWon], blocks: ['Tiros bloqueados', (r) => r.s.blocks], excl: ['Veces expulsado', (r) => r.s.excl], penFoul: ['Penaltis hechos', (r) => r.s.penFoul],
   saves: ['Paradas', (r) => r.k.saves, true], conceded: ['Goles recibidos', (r) => r.k.conceded, true],
@@ -172,7 +175,7 @@ export function playerView(team, id, { render, go }) {
     const received = k.saves + k.conceded;
     metric ??= received ? 'saves' : 'goals';
     const avg = (v) => (n ? (v / n).toLocaleString('es-ES', { maximumFractionDigits: 1 }) : '–');
-    const facts = [['Goles', s.goals], ['Tiros', s.shots], ['Expulsiones provocadas', s.exclWon], ['Penaltis provocados', s.penWon], ['Balones perdidos', s.loss], ['Contrafaltas', s.counter],
+    const facts = [['Goles', s.goals], ['Tiros', s.shots], ['Goles de contraataque', s.fastGoals], ['Asistencias', s.assists], ['Expulsiones provocadas', s.exclWon], ['Penaltis provocados', s.penWon], ['Balones perdidos', s.loss], ['Contrafaltas', s.counter],
       ['Balones robados', s.steal], ['Contrafaltas provocadas', s.counterWon], ['Tiros bloqueados', s.blocks], ['Veces expulsado', s.excl], ['Penaltis hechos', s.penFoul], ...(received ? [['Paradas', k.saves], ['Goles recibidos', k.conceded]] : [])];
     // Para saber de qué partido es cada marca.
     const from = new Map();
@@ -192,6 +195,7 @@ export function playerView(team, id, { render, go }) {
       ${n ? `<section class="card"><div class="tiles"><div><b>${n}</b>${n === 1 ? 'partido' : 'partidos'}</div>${received ? `<div><b>${pct(k.saves, received)}</b>de paradas</div>` : ''}<div><b>${s.goals}</b>${s.goals === 1 ? 'gol' : 'goles'}</div><div><b>${pct(s.goals, s.shots)}</b>de efectividad</div><div><b>${caps.join(', ')}</b>${caps.length === 1 ? 'gorro' : 'gorros'}</div></div></section>
       <div class="duo"><section class="card"><h2>Totales</h2><table class="tb tight"><thead><tr><th></th><th>Total</th><th>Por partido</th></tr></thead><tbody>${facts.map(([l, v]) => `<tr><th>${l}</th><td class="${v ? '' : 'z'}">${v}</td><td class="${v ? '' : 'z'}">${avg(v)}</td></tr>`).join('')}</tbody></table></section>
         ${chart(rows, received > 0)}</div>
+      ${s.shots ? `<section class="card"><h2>Efectividad por parte</h2>${periodTable([{ head: 'En el tiro', list: byPeriod(rows, (e, r) => e.team === r.i && e.player === r.player.id) }])}</section>` : ''}
       ${received ? `<section class="card map"><h2>En la portería</h2><p class="lead"><b>${k.saves}</b> ${k.saves === 1 ? 'parada' : 'paradas'} de <b>${received}</b> ${received === 1 ? 'tiro' : 'tiros'} a puerta (${pct(k.saves, received)})</p>${goalPanel({ events: stopped, zones, only, picked, label, note: line })}<p class="hint">Vista de frente, como la ve quien tira.${received - stopped.length ? ` ${received - stopped.length} sin sitio marcado.` : ''}</p></section>` : ''}
       ${items.length ? `<section class="card map"><h2>En la piscina</h2>${fieldPanel({ items, side, what, zones, picked, label: itemLabel, note: (it) => `<p class="picked">${esc(itemLabel(it))}</p>` })}</section>` : ''}
       ${shots.length ? `<section class="card map"><h2>A qué parte de la portería tira</h2>${goalPanel({ events: aimed, zones, only, count: 'goals', picked, label, note: line })}</section>` : ''}

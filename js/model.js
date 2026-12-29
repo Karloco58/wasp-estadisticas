@@ -2,9 +2,9 @@
 import { RULES } from './rules.js';
 
 export const FORMAT = 'wasp-estadisticas';
-// 2: tiros bloqueados. 3: contrafaltas y sitio de la portería.
+// 2: tiros bloqueados. 3: contrafaltas y sitio de la portería. 4: contraataques, asistencias y superioridades corregidas.
 // Una app anterior avisa de que hay que actualizarla.
-export const VERSION = 3;
+export const VERSION = 4;
 export const MAX_CAPS = 15;
 export const POOL = { length: 25, width: 20 };
 
@@ -86,6 +86,9 @@ export const BUTTONS = {
   ],
 };
 export const MORE_ACTIONS = ['defDisc', 'defNoSub', 'defSub', 'brutal', 'yellow', 'red', 'timeout', 'other'];
+
+/** Goles que pueden venir de un contraataque o de una asistencia: los de jugada. */
+export const isPlayGoal = (type) => ACTIONS[type].shot === 'goal' && !ACTIONS[type].penalty;
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -197,6 +200,7 @@ export function reassignSharedCaps(m, team) {
   for (const ev of m.events) {
     if (ev.team === team) ev.player = fix(ev.player, ev);
     else ev.rel = fix(ev.rel, ev);
+    if (ev.team === team && ev.assist) ev.assist = fix(ev.assist, ev);
   }
 }
 /** Portero que recibe este tiro (del equipo contrario al que tira). */
@@ -265,6 +269,7 @@ export const emptyStats = () => ({
   goals: 0, shots: 0, saved: 0, blocked: 0, post: 0, out: 0, penGoals: 0, penShots: 0,
   excl: 0, penFoul: 0, exclWon: 0, penWon: 0, definitive: 0, yellow: 0, red: 0,
   loss: 0, counter: 0, counterWon: 0, steal: 0, blocks: 0, timeout: 0, other: 0,
+  assists: 0, fastGoals: 0,
 });
 
 function countOwn(s, type) {
@@ -309,6 +314,8 @@ export function stats(m) {
     const a = ACTIONS[ev.type];
     countOwn(teams[ev.team], ev.type);
     countOwn(who(ev.team, ev.player), ev.type);
+    if (ev.fast) for (const s of [teams[ev.team], who(ev.team, ev.player)]) s.fastGoals++;
+    if (ev.assist) for (const s of [teams[ev.team], who(ev.team, ev.assist)]) s.assists++;
     if (a.rel) {
       const rival = 1 - ev.team;
       countWon(teams[rival], ev.type);
@@ -407,6 +414,10 @@ export function normalizeMatch(raw) {
       return {
         id: eid, type: e.type, team: e.team, player: has(e.team, e.player), rel: has(1 - e.team, e.rel), pos: point(e.pos), spot: ACTIONS[e.type].spot ? point(e.spot) : null,
         period: int(e.period, 1, periods, 1), t: int(e.t, 0, 5999, 0), at: int(e.at, 0, 1e14, 0), note: str(e.note, 200),
+        // Solo se guardan si se han apuntado: contraataque, quién da el pase y cómo acabó la superioridad.
+        ...(isPlayGoal(e.type) && e.fast === true ? { fast: true } : {}),
+        ...(isPlayGoal(e.type) && has(e.team, e.assist) && e.assist !== e.player ? { assist: e.assist } : {}),
+        ...(ACTIONS[e.type].rel === 'won' && e.type !== 'penFoul' && ['goal', 'pen', 'none', 'skip'].includes(e.adv) ? { adv: e.adv } : {}),
       };
     });
   const shootout = (Array.isArray(raw.shootout) ? raw.shootout : []).slice(0, 200)

@@ -62,7 +62,7 @@ export function teamFromSide(side, now = Date.now()) {
   return team;
 }
 
-const activeIds = (m, i) => new Set(m.events.map((e) => (e.team === i ? e.player : e.rel)).filter(Boolean));
+const activeIds = (m, i) => new Set(m.events.flatMap((e) => (e.team === i ? [e.player, e.assist] : [e.rel])).filter(Boolean));
 
 /** Parejas propuestas: [{ player, choice }], con choice = persona, 'new' o '' (sin asignar). */
 export function proposePairs(team, m, i) {

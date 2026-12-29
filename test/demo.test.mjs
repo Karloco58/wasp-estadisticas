@@ -35,7 +35,7 @@ test('el partido demo enseña de todo y es coherente', () => {
   // Nadie sigue jugando después de su tercera falta personal.
   const fouls = {};
   for (const e of m.events) {
-    for (const id of [e.player, e.rel]) assert.ok(!(fouls[id] >= 3), `${id} en ${e.id}`);
+    for (const id of [e.player, e.rel, e.assist]) assert.ok(!(fouls[id] >= 3), `${id} en ${e.id}`);
     if (ACTIONS[e.type].personal) fouls[e.player] = (fouls[e.player] || 0) + 1;
   }
   assert.equal(capStatus(m, 1, 'demob3').out, true);

@@ -1,7 +1,7 @@
 // Pantalla de toma de datos: gorro → acción → (si quieres) sitio y quién la provoca.
 import { stayAwake } from './awake.js';
 import {
-  ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod,
+  ACTIONS, BUTTONS, MORE_ACTIONS, addEvent, capList, capStatus, changeKeeper, findPlayer, fmtTime, goToPeriod, isPlayGoal,
   keeperAt, remaining, score, sortedEvents, startClock, stopClock, teamName,
 } from './model.js';
 import { saveMatch } from './store.js';
@@ -15,7 +15,8 @@ export function liveView(m, { render, go }) {
   let sel = null; // { team, player, period, t, left }: gorro tocado y el momento en que se tocó
   // Acción ya guardada a la que le faltan detalles: { ev, steps, who, field, title, name }.
   // `steps` = lo que queda por marcar en el dibujo, en orden: 'pos' (campo) y 'spot' (portería).
-  // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player' o 'rel').
+  // `who` = equipo cuyo gorro falta y `field` = dónde se guarda ('player', 'rel' o 'assist').
+  // `pass` = se puede apuntar quién da el pase.
   let pending = null;
   let step = null; // 'shot', 'pen' o 'more': segunda pantalla de acciones
   let halted = false; // el reloj se ha parado solo y espera a que lo arranquen
@@ -61,6 +62,15 @@ export function liveView(m, { render, go }) {
     return ev.type === 'excl' ? 'el gorro del expulsado' : 'el gorro de quien hace el penalti';
   }
 
+  /** Lo que se puede añadir a un gol sin frenar: si no se toca, no pasa nada. */
+  function extras() {
+    const { ev, pass, field, who } = pending;
+    if (!isPlayGoal(ev.type)) return '';
+    const asking = who !== null && field === 'assist';
+    const chip = (act, on, name, text) => `<button type="button" class="${on ? 'on' : 'ghost'}" data-act="${act}" aria-pressed="${on}">${icon(name)}<span>${text}</span></button>`;
+    return `<div class="extras">${chip('fast', Boolean(ev.fast), 'lightning', 'Contraataque')}${pass ? chip('assist', asking || Boolean(ev.assist), 'handshake', ev.assist ? `Pase: ${esc(playerLabel(m, ev.team, ev.assist))}` : 'Asistencia') : ''}</div>`;
+  }
+
   function centre() {
     if (pending) {
       const { steps, who, title, name } = pending;
@@ -69,11 +79,11 @@ export function liveView(m, { render, go }) {
       if (draw === 'pos') ask.push('el sitio');
       if (draw === 'spot') ask.push('dónde va el tiro');
       if (who !== null) ask.push(askWho(pending));
-      const text = ask.join(' y ');
-      return `<section class="centre pend"><div class="msg"><p><b>${esc(title)}</b> ${esc(name)}<br><span>Apuntado. Toca ${text}.</span></p>
-        <button type="button" class="primary" data-act="skip">Saltar</button></div>
+      const text = who !== null && pending.field === 'assist' ? 'a quien da el pase' : ask.join(' y ');
+      return `<section class="centre pend ${extras() ? 'more' : ''} ${draw || who !== null ? '' : 'bare'}"><div class="msg"><p><b>${esc(title)}</b> ${esc(name)}<br><span>Apuntado.${text ? ` Toca ${text}.` : ''}</span></p>
+        <button type="button" class="primary" data-act="skip">${text ? 'Saltar' : 'Listo'}</button></div>${extras()}
         ${draw === 'spot' ? goalView({ act: 'spot' }) : draw ? pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, act: 'pos' })
-          : `<div class="arrow ${who === 0 ? 'left' : 'right'}">${icon('arrow-left')}</div>`}</section>`;
+          : who === null ? '' : `<div class="arrow ${who === 0 ? 'left' : 'right'}">${icon('arrow-left')}</div>`}</section>`;
     }
     if (sel) {
       const isKeeper = sel.player && keeperAt(m, sel.team, m.period, remaining(m)) === sel.player;
@@ -160,7 +170,7 @@ export function liveView(m, { render, go }) {
     const steps = [];
     if (m.field && a.pos) steps.push('pos');
     if (m.goal && a.spot) steps.push('spot');
-    if (steps.length || who !== null) pending = { ev, steps, who, field, title, name };
+    if (steps.length || who !== null || isPlayGoal(type)) pending = { ev, steps, who, field, title, name, pass: !mirror && tracked(team) };
     navigator.vibrate?.(15);
     commit();
     warnThirdFoul(ev);
@@ -217,6 +227,7 @@ export function liveView(m, { render, go }) {
       const player = el.dataset.id || null;
       if (pending?.who === team) {
         const { ev, field } = pending;
+        if (field === 'assist' && player === ev.player && player) { toast('Ese es quien marca. Toca a quien da el pase.'); return; }
         ev[field] = player;
         pending.who = null;
         closeIfComplete();
@@ -254,6 +265,14 @@ export function liveView(m, { render, go }) {
     },
     pos: (el, e) => { pending.ev.pos = posFromEvent(el, e, m.swapped); pending.steps.shift(); closeIfComplete(); },
     spot: (el, e) => { pending.ev.spot = spotFromEvent(el, e); pending.steps.shift(); closeIfComplete(); },
+    fast: () => { pending.ev.fast = !pending.ev.fast; commit(); },
+    assist: () => {
+      const { ev, who } = pending;
+      ev.assist = null;
+      pending.field = 'assist';
+      pending.who = who === null ? ev.team : null;
+      commit();
+    },
     // Salta solo lo que se está pidiendo en el dibujo; si era lo último, cierra.
     skip: () => { pending.steps.shift(); if (!pending.steps.length) pending = null; render(); },
     undo: () => {

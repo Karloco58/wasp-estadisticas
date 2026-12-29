@@ -1,7 +1,8 @@
 // Ventanas de edición: una acción, el reloj y los ajustes del partido.
 import {
-  ACTIONS, fmtTime, goToPeriod, isoDay, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
+  ACTIONS, fmtTime, goToPeriod, isPlayGoal, isoDay, parseTime, playerOrder, remaining, setClock, startClock, stopClock, teamName,
 } from './model.js';
+import { ENDS, advantages, isExclusion } from './power.js';
 import { goalView, pool, posFromEvent, spotFromEvent } from './pool.js';
 import { playerLabel } from './parts.js';
 import { RULES, actionLabel } from './rules.js';
@@ -16,6 +17,8 @@ export const periodOptions = (m, current) =>
 export function editEvent(m, ev, done) {
   const d = structuredClone(ev);
   let time = fmtTime(d.t);
+  // Con lo que se está cambiando en esta ventana, aunque aún no se haya guardado.
+  const auto = () => advantages({ ...m, events: m.events.map((x) => (x === ev ? { ...d, t: parseTime(time) ?? d.t, adv: null } : x)) }).find((x) => x.ev.id === d.id).auto;
   const s = sheet({
     title: 'Editar acción',
     wide: true,
@@ -26,9 +29,12 @@ export function editEvent(m, ev, done) {
         <label>Equipo<select name="team">${[0, 1].map((i) => opt(i, teamName(m, i), i === d.team)).join('')}</select></label>
         ${a.team ? '' : `<label>Jugador<select name="player">${playerOptions(m, d.team, d.player)}</select></label>`}
         ${a.rel ? `<label>${a.rel === 'block' ? 'Lo bloquea' : 'La provoca'}<select name="rel">${playerOptions(m, 1 - d.team, d.rel)}</select></label>` : ''}
+        ${isPlayGoal(d.type) && (m.only === null || m.only === d.team || d.assist) ? `<label>Asistencia<select name="assist"><option value="">Sin apuntar</option>${playerOrder(m, d.team).filter((p) => p.id !== d.player).map((p) => opt(p.id, playerLabel(m, d.team, p.id), p.id === d.assist)).join('')}</select></label>` : ''}
+        ${isExclusion(d.type) ? `<label>Superioridad de ${esc(teamName(m, 1 - d.team))}<select name="adv">${opt('', `Calculado: ${ENDS[auto()].toLowerCase()}`, !d.adv)}${Object.entries(ENDS).map(([k, l]) => opt(k, l, k === d.adv)).join('')}</select></label>` : ''}
         <label>Parte<select name="period">${periodOptions(m, d.period)}</select></label>
         <label>Tiempo que quedaba<input name="time" inputmode="numeric" value="${esc(time)}" placeholder="7:35" autocomplete="off"></label>
         <label class="full">Nota<input name="note" value="${esc(d.note)}" maxlength="200" autocomplete="off"></label>
+        ${isPlayGoal(d.type) ? `<label class="check full"><input type="checkbox" name="fast" ${d.fast ? 'checked' : ''}>Gol de contraataque</label>` : ''}
       </div>
       ${a.pos ? `<div class="edit-pool"><p>${d.pos ? 'Toca el campo para mover la marca.' : 'Toca el campo para marcar el sitio.'} ${d.pos ? '<button type="button" class="link" data-act="nopos">Quitar marca</button>' : ''}</p>
         ${pool({ names: [teamName(m, 0), teamName(m, 1)], swapped: m.swapped, dot: d.pos, dotType: d.type, act: 'pos' })}</div>` : ''}
@@ -39,9 +45,10 @@ export function editEvent(m, ev, done) {
     },
     change: (el) => {
       const v = el.value;
-      if (el.name === 'time') { time = v; return; }
+      if (el.name === 'time') { time = v; if (isExclusion(d.type) && parseTime(v) !== null) s.paint(); return; }
+      if (el.name === 'fast') { d.fast = el.checked; return; }
       if (el.name === 'note') { d.note = v; return; }
-      if (el.name === 'team') { d.team = Number(v); d.player = null; d.rel = null; }
+      if (el.name === 'team') { d.team = Number(v); d.player = null; d.rel = null; d.assist = null; }
       else if (el.name === 'period') d.period = Number(v);
       else d[el.name] = v || null;
       s.paint();
@@ -65,6 +72,9 @@ export function editEvent(m, ev, done) {
         if (!a.pos) d.pos = null;
         if (!a.spot) d.spot = null;
         if (a.team) d.player = null;
+        if (!isPlayGoal(d.type)) { d.fast = false; d.assist = null; }
+        if (d.assist === d.player) d.assist = null;
+        if (!isExclusion(d.type)) d.adv = null;
         Object.assign(ev, d, { t });
         s.close();
         done();

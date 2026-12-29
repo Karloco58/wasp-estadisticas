@@ -336,3 +336,13 @@ summary { min-height: 40px; display: flex; align-items: center; cursor: pointer;
 }
 @media (max-width: 640px) and (orientation: portrait), (max-height: 325px) and (orientation: landscape) { .live.few:is(.only0, .only1) .caps:not(.slim) .capb { --w: min(20cqw, 34.6cqh); } }
 @media (max-height: 460px) and (orientation: landscape) { .live.few.only0 { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 66px; } .live.few.only1 { grid-template-columns: 66px minmax(0, 2fr) minmax(0, 1fr); } }
+
+/* Contraataque y asistencia: se añaden al gol mientras se marca el sitio, sin pasos de más */
+.extras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; } .extras button { min-height: 46px; min-width: 0; padding: 0 10px; } .extras span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pend.bare .extras { flex: 1; } .pend.bare .extras button { flex-direction: column; font-size: 1.1rem; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .pend.more:not(.bare) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 132px; } .pend.more:not(.bare) .msg { grid-column: 1 / 3; } .pend.more:not(.bare) .extras { grid-area: 2 / 2; grid-auto-flow: row; grid-auto-rows: minmax(0, 72px); align-content: center; } .pend.more:not(.bare) .extras button { flex-direction: column; gap: 2px; font-size: .92rem; } .pend.more:not(.bare) .extras span { max-width: 100%; } .pend.more:not(.bare) > :is(.pool, .goalv, .arrow) { grid-area: 2 / 1; height: 100%; }
+}
+.card > h2.next { margin-top: 18px; } .by-part td small { display: block; color: var(--mute); font: 500 .8rem Barlow, sans-serif; white-space: nowrap; }
+.power thead th { white-space: normal; } .powers .ev { width: 100%; grid-template-columns: 62px minmax(0, 1fr) auto auto; gap: 10px; min-height: 44px; } .powers small { color: var(--mute); }
+.by-part th, .by-part td { padding-left: 4px; padding-right: 4px; }

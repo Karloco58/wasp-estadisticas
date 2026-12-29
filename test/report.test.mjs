@@ -32,7 +32,7 @@ test('el informe del portero no nombra a los demás porteros', () => {
 test('el de la plantilla lleva resumen y dos páginas por persona, y dice que es una demo', () => {
   const pages = squadReport(team, sides);
   const active = team.players.filter((p) => by.get(p.id).length).length;
-  assert.equal(pages.length, 1 + 2 * active);
+  assert.equal(pages.length, 2 + 2 * active);
   assert.match(text(pages[0]), /Demo: jugadores, partidos y datos inventados/);
   assert.match(text(pages[0]), new RegExp(`1 de ${pages.length}`));
 });
@@ -55,13 +55,14 @@ test('sin partidos no hay informe', () => {
 });
 
 test('los totales del Excel cuadran con los de la app', () => {
-  const [totals, keepers, games] = squadSheets(team, sides);
+  const [totals, keepers, teamRows, games] = squadSheets(team, sides);
   const at = totals.head.indexOf('Goles');
   assert.equal(totals.total[at], sum([...by.values()].flat()).s.goals);
   assert.equal(totals.rows.reduce((n, r) => n + r[at], 0), totals.total[at]);
   assert.equal(games.rows.reduce((n, r) => n + r[games.head.indexOf('Goles')], 0), totals.total[at]);
   assert.equal(keepers.rows.length, 2);
-  for (const s of [totals, keepers, games]) for (const r of [...s.rows, s.total].filter(Boolean)) assert.equal(r.length, s.head.length, s.name);
+  assert.equal(teamRows.total[teamRows.head.indexOf('Superioridades')], 5);
+  for (const s of [totals, keepers, teamRows, games]) for (const r of [...s.rows, s.total].filter(Boolean)) assert.equal(r.length, s.head.length, s.name);
 });
 
 test('el Excel es un zip bien formado', async () => {

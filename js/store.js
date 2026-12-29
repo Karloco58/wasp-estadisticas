@@ -124,17 +124,24 @@ export function deleteDemo(ids = [DEMO_ID, ...SEASON_IDS]) {
   return () => { gone.forEach((t) => saveTeam(t, false)); old.forEach((m) => write(PREFIX + m.id, m)); };
 }
 
+/** Pone la última versión de los ejemplos que siguen ahí sin cambios. Los borrados o editados se respetan. */
+function refreshDemos() {
+  const fresh = [demoMatch(), ...seasonMatches(loadTeam(DEMO_TEAMS[0]) || undefined)];
+  return fresh.every((m) => { const old = loadMatch(m.id); return !old || !isPristineDemo(old) || write(PREFIX + m.id, m); });
+}
+
 /** Lo añade una sola vez por dispositivo: si alguien lo borra, no vuelve solo. */
 export function seedDemo() {
   const KEY = 'wasp:demo';
   try {
-    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos; '3': sin contrafaltas provocadas; '4': sin los federados
-    if (done === '5') return;
+    const done = localStorage.getItem(KEY); // '1': llegó sin equipos; '2': sin entrenamientos; '3': sin contrafaltas provocadas; '4': sin los federados; '5': sin pases ni contraataques
+    if (done === '6') return;
     const m = loadMatch(DEMO_ID);
+    if (done === '5') { if (refreshDemos()) localStorage.setItem(KEY, '6'); return; }
     if (done === '3' || done === '4') {
       if (done === '3' && m && isPristineDemo(m)) localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(demoMatch()));
       // Quien borró el equipo de ejemplo no quiere más ejemplos: putSeason no los pone.
-      if (putSeason()) localStorage.setItem(KEY, '5');
+      if (putSeason()) localStorage.setItem(KEY, '6');
       return;
     }
     if (done !== '2' && (m || !done)) {
@@ -142,7 +149,7 @@ export function seedDemo() {
       localStorage.setItem(PREFIX + DEMO_ID, JSON.stringify(m && !isPristineDemo(m) ? linkDemo(m) : demoMatch()));
     }
     putDemoTrainings();
-    if (putSeason()) localStorage.setItem(KEY, '5');
+    if (putSeason()) localStorage.setItem(KEY, '6');
   } catch (err) {
     console.error(err); // sin sitio para el ejemplo, la app sigue igual
   }

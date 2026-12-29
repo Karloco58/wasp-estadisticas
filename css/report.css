@@ -47,3 +47,7 @@ table th:first-child{white-space:nowrap}
 footer{margin-top:4mm}.talk hr{height:6.5mm}.goalv.pool{max-width:80mm}
 .tiles b{white-space:nowrap}.tiles b.long{font-size:18pt;line-height:1.59}
 td{white-space:nowrap}
+/* Tablas con muchas columnas */
+.many{font-size:8.8pt}.many thead th{font-size:7.3pt}.many th,.many td{padding-left:.35mm;padding-right:.35mm}.many td small,.many th small{font-size:7.6pt}
+.parts div{display:flex;justify-content:space-between}.parts b{font-family:Oxanium;font-size:11pt}.parts small{color:var(--mute);font-size:8.5pt}
+.parts~.talk hr{height:4.6mm}.duo:has(+.parts) .goalv.pool{max-width:72mm}

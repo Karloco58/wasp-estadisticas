@@ -8,6 +8,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación. GitHub Pages puede serv
 
 - `js/model.js`: reglas, reloj, estadísticas y formato de los ficheros. No toca la pantalla.
 - `js/rules.js`: reglamento amateur o federado de cada partido y tanda de penaltis, sin pantalla. `js/shootout.js`: su pantalla.
+- `js/power.js`: superioridades deducidas de las expulsiones y el reloj, efectividad por parte y contraataques, sin pantalla.
 - `js/live.js`: toma de datos. `js/stats.js`: estadísticas. `js/roster.js`: nombres, gorros y porteros.
 - `js/share.js`: compartir, copias e importar. `js/summary.js`: imagen con el resumen del partido.
 - `js/squad.js`: equipos guardados y totales por persona. `js/team.js`: página del equipo y fichas.
