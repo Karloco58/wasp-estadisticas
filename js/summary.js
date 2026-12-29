@@ -27,7 +27,7 @@ export function facts(m, st = stats(m)) {
   const sum = (i, k) => [...st.keepers[i].values()].reduce((n, x) => n + x[k], 0);
   const saves = (i) => `${sum(i, 'saves')} (${pct(sum(i, 'saves'), sum(i, 'saves') + sum(i, 'conceded'))})`;
   const rows = [
-    ['Tiros', (i) => st.teams[i].shots], ['Acierto en el tiro', (i) => pct(st.teams[i].goals, st.teams[i].shots)], ['Paradas', saves],
+    ['Tiros', (i) => st.teams[i].shots], ['Efectividad en el tiro', (i) => pct(st.teams[i].goals, st.teams[i].shots)], ['Paradas', saves],
     ['Expulsiones', (i) => st.teams[i].excl], ['Balones robados', (i) => st.teams[i].steal],
   ];
   return rows.map(([label, f]) => [label, ...[0, 1].map((i) => (m.only === null || m.only === i ? String(f(i)) : '–'))]);

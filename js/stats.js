@@ -33,7 +33,7 @@ export function statsView(m, { render, go }) {
     const s = st.teams[i];
     const k = [...st.keepers[i].values()].reduce((x, y) => ({ saves: x.saves + y.saves, conceded: x.conceded + y.conceded, penSaves: x.penSaves + y.penSaves }), { saves: 0, conceded: 0, penSaves: 0 });
     const groups = [
-      ['Ataque', [['Goles', s.goals], ['Tiros', s.shots], ['Acierto en el tiro', pct(s.goals, s.shots)], ['Goles de penalti', `${s.penGoals}/${s.penShots}`], ['Se los paran', s.saved], ['Se los bloquean', s.blocked], ['Al palo', s.post], ['Fuera', s.out],
+      ['Ataque', [['Goles', s.goals], ['Tiros', s.shots], ['Efectividad en el tiro', pct(s.goals, s.shots)], ['Goles de penalti', `${s.penGoals}/${s.penShots}`], ['Se los paran', s.saved], ['Se los bloquean', s.blocked], ['Al palo', s.post], ['Fuera', s.out],
         ['Expulsiones provocadas', s.exclWon], ['Penaltis provocados', s.penWon], ['Balones perdidos', s.loss], ['Contrafaltas', s.counter]]],
       ['Defensa', [['Balones robados', s.steal], ['Tiros bloqueados', s.blocks], ['Contrafaltas provocadas', s.counterWon], [`Expulsiones de ${rulesOf(m).exclusion} s`, s.excl], ['Penaltis hechos', s.penFoul], ['Exp. definitivas', s.definitive]]],
       ['Portería', [['Paradas', k.saves], ['Goles recibidos', k.conceded], ['Acierto del portero', pct(k.saves, k.saves + k.conceded)], ['Penaltis parados', k.penSaves]]],
@@ -49,7 +49,7 @@ export function statsView(m, { render, go }) {
     const received = [saves[0] + sum(0, 'conceded'), saves[1] + sum(1, 'conceded')];
     const rows = [
       ['Goles', a.goals, b.goals], ['Tiros', a.shots, b.shots],
-      ['Acierto en el tiro', pct(a.goals, a.shots), pct(b.goals, b.shots), a.shots ? a.goals / a.shots : 0, b.shots ? b.goals / b.shots : 0, 1],
+      ['Efectividad en el tiro', pct(a.goals, a.shots), pct(b.goals, b.shots), a.shots ? a.goals / a.shots : 0, b.shots ? b.goals / b.shots : 0, 1],
       ['Paradas', saves[0], saves[1]],
       ['Acierto del portero', pct(saves[0], received[0]), pct(saves[1], received[1]), received[0] ? saves[0] / received[0] : 0, received[1] ? saves[1] / received[1] : 0, 1],
       ['Tiros al palo', a.post, b.post], ['Tiros fuera', a.out, b.out], ['Tiros bloqueados al rival', a.blocks, b.blocks],

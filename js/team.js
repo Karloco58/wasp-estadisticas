@@ -140,7 +140,7 @@ export function teamView(team, { render, go }) {
 /* ---------- Ficha de jugador ---------- */
 
 const METRICS = {
-  goals: ['Goles', (r) => r.s.goals], shots: ['Tiros', (r) => r.s.shots], rate: ['Acierto en el tiro (%)', (r) => (r.s.shots ? Math.round((100 * r.s.goals) / r.s.shots) : null)],
+  goals: ['Goles', (r) => r.s.goals], shots: ['Tiros', (r) => r.s.shots], rate: ['Efectividad en el tiro (%)', (r) => (r.s.shots ? Math.round((100 * r.s.goals) / r.s.shots) : null)],
   exclWon: ['Expulsiones provocadas', (r) => r.s.exclWon], penWon: ['Penaltis provocados', (r) => r.s.penWon], loss: ['Balones perdidos', (r) => r.s.loss], counter: ['Contrafaltas', (r) => r.s.counter],
   steal: ['Balones robados', (r) => r.s.steal], counterWon: ['Contrafaltas provocadas', (r) => r.s.counterWon], blocks: ['Tiros bloqueados', (r) => r.s.blocks], excl: ['Veces expulsado', (r) => r.s.excl], penFoul: ['Penaltis hechos', (r) => r.s.penFoul],
   saves: ['Paradas', (r) => r.k.saves, true], conceded: ['Goles recibidos', (r) => r.k.conceded, true],
@@ -189,7 +189,7 @@ export function playerView(team, id, { render, go }) {
     const caps = [...new Set(rows.map((r) => r.player.cap))].sort((a, b) => a - b);
     return `<div class="page"><header class="bar"><button type="button" class="ghost sq" data-act="back" aria-label="Volver al equipo">${icon('arrow-left')}</button><h1>${esc(p.name)} <small>${esc(team.name)}</small></h1></header>
       <main class="stats"><div class="filters">${filterButton(team, sides)}${n ? `<button type="button" class="ghost" data-act="report">${icon('download-simple')}Informe PDF</button>` : ''}${n ? zonePick(zones) : ''}</div>
-      ${n ? `<section class="card"><div class="tiles"><div><b>${n}</b>${n === 1 ? 'partido' : 'partidos'}</div>${received ? `<div><b>${pct(k.saves, received)}</b>de paradas</div>` : ''}<div><b>${s.goals}</b>${s.goals === 1 ? 'gol' : 'goles'}</div><div><b>${pct(s.goals, s.shots)}</b>de acierto</div><div><b>${caps.join(', ')}</b>${caps.length === 1 ? 'gorro' : 'gorros'}</div></div></section>
+      ${n ? `<section class="card"><div class="tiles"><div><b>${n}</b>${n === 1 ? 'partido' : 'partidos'}</div>${received ? `<div><b>${pct(k.saves, received)}</b>de paradas</div>` : ''}<div><b>${s.goals}</b>${s.goals === 1 ? 'gol' : 'goles'}</div><div><b>${pct(s.goals, s.shots)}</b>de efectividad</div><div><b>${caps.join(', ')}</b>${caps.length === 1 ? 'gorro' : 'gorros'}</div></div></section>
       <div class="duo"><section class="card"><h2>Totales</h2><table class="tb tight"><thead><tr><th></th><th>Total</th><th>Por partido</th></tr></thead><tbody>${facts.map(([l, v]) => `<tr><th>${l}</th><td class="${v ? '' : 'z'}">${v}</td><td class="${v ? '' : 'z'}">${avg(v)}</td></tr>`).join('')}</tbody></table></section>
         ${chart(rows, received > 0)}</div>
       ${received ? `<section class="card map"><h2>En la portería</h2><p class="lead"><b>${k.saves}</b> ${k.saves === 1 ? 'parada' : 'paradas'} de <b>${received}</b> ${received === 1 ? 'tiro' : 'tiros'} a puerta (${pct(k.saves, received)})</p>${goalPanel({ events: stopped, zones, only, picked, label, note: line })}<p class="hint">Vista de frente, como la ve quien tira.${received - stopped.length ? ` ${received - stopped.length} sin sitio marcado.` : ''}</p></section>` : ''}

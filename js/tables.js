@@ -2,7 +2,7 @@
 import { pct } from './model.js';
 
 const COLS = [
-  ['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => pct(s.goals, s.shots)], ['Penaltis', (s) => (s.penShots ? `${s.penGoals}/${s.penShots}` : 0)],
+  ['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Efectividad', (s) => pct(s.goals, s.shots)], ['Penaltis', (s) => (s.penShots ? `${s.penGoals}/${s.penShots}` : 0)],
   ['Se lo paran', (s) => s.saved], ['Se lo bloquean', (s) => s.blocked], ['Al palo', (s) => s.post], ['Fuera', (s) => s.out],
   ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Contrafalta', (s) => s.counter],
   ['Roba balón', (s) => s.steal, 'first'], ['Bloquea', (s) => s.blocks], ['Provoca contraf.', (s) => s.counterWon], ['Expulsado', (s) => s.excl], ['Hace penalti', (s) => s.penFoul],

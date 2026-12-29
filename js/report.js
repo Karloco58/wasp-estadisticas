@@ -88,7 +88,7 @@ const NOTE = 'G: ganado. E: empatado. P: perdido.';
 const ZONES = ['de cerca por la izquierda', 'de cerca por el centro', 'de cerca por la derecha', 'de lejos por la izquierda', 'de lejos por el centro', 'de lejos por la derecha', 'desde su campo por la izquierda', 'desde su campo por el centro', 'desde su campo por la derecha'];
 const PER_MATCH = [['Goles', 'goals'], ['Tiros', 'shots'], ['Expulsiones provocadas', 'exclWon'], ['Balones robados', 'steal'], ['Tiros bloqueados', 'blocks'], ['Contrafaltas provocadas', 'counterWon']];
 const LESS = [['Balones perdidos', 'loss'], ['Contrafaltas', 'counter'], ['Expulsiones recibidas', 'excl']];
-const COLS = [['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => pct(s.goals, s.shots)], ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Hace contraf.', (s) => s.counter],
+const COLS = [['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Efectividad', (s) => pct(s.goals, s.shots)], ['Provoca exp.', (s) => s.exclWon], ['Provoca pen.', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Hace contraf.', (s) => s.counter],
   ['Roba balón', (s) => s.steal], ['Bloquea', (s) => s.blocks], ['Provoca contraf.', (s) => s.counterWon], ['Expulsado', (s) => s.excl], ['Hace penalti', (s) => s.penFoul]];
 const FEW = 'Aún hay pocos tiros con el sitio marcado para decirlo.';
 
@@ -112,7 +112,7 @@ function playerPages(team, p, rows, others, demo) {
   const header = (small) => head({ kind: 'Informe individual', title: p.name, sub: `${esc(team.name)} · ${span(rows)}`, cap: p.cap, small });
   const top = Math.max(0.1, ...[...PER_MATCH, ...LESS].flatMap(([, k]) => [s[k] / n, mn ? mates[k] / mn : 0]));
   const bars = (list) => list.map(([l, k]) => `<div class="cr"><span>${l}</span><div class="track"><i style="width:${((100 * s[k]) / n / top).toFixed(1)}%"></i>${mn ? `<u style="left:${((100 * mates[k]) / mn / top).toFixed(1)}%"></u>` : ''}</div><b>${f1(s[k] / n)}</b><em>${mn ? f1(mates[k] / mn) : '–'}</em></div>`).join('');
-  pages.push(sheetHtml(header(false), `${tilesHtml([[n, plural(n, 'partido', 'partidos')], [s.goals, plural(s.goals, 'gol', 'goles')], [pct(s.goals, s.shots), 'acierto en el tiro', mates.shots ? `resto del equipo: ${pct(mates.goals, mates.shots)}` : ''], [s.exclWon + s.penWon, 'expulsiones y penaltis provocados'], [s.steal + s.blocks, 'balones robados y tiros bloqueados']])}
+  pages.push(sheetHtml(header(false), `${tilesHtml([[n, plural(n, 'partido', 'partidos')], [s.goals, plural(s.goals, 'gol', 'goles')], [pct(s.goals, s.shots), 'efectividad en el tiro', mates.shots ? `resto del equipo: ${pct(mates.goals, mates.shots)}` : ''], [s.exclWon + s.penWon, 'expulsiones y penaltis provocados'], [s.steal + s.blocks, 'balones robados y tiros bloqueados']])}
     ${highlights([
     ['Su mejor zona', best ? `<b>${best.goals} de ${best.shots}</b> tirando ${ZONES[best.i]}.` : FEW],
     ['Dónde le cuesta', near.t >= 3 && far.t >= 3 ? `${words[farWorse ? 0 : 1]} lleva <b>${low.g} de ${low.t}</b>. ${words[farWorse ? 1 : 0]}, ${high.g} de ${high.t}.` : FEW],
@@ -222,7 +222,7 @@ export function squadReport(team, sides) {
 /* ---------- Excel ---------- */
 
 const rate = (a, b) => (b ? { pct: a / b } : null);
-const X_COLS = [['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Acierto', (s) => rate(s.goals, s.shots)], ['Goles de penalti', (s) => s.penGoals], ['Penaltis tirados', (s) => s.penShots], ['Tiros parados', (s) => s.saved], ['Tiros que le bloquean', (s) => s.blocked], ['Al palo', (s) => s.post], ['Fuera', (s) => s.out],
+const X_COLS = [['Goles', (s) => s.goals], ['Tiros', (s) => s.shots], ['Efectividad', (s) => rate(s.goals, s.shots)], ['Goles de penalti', (s) => s.penGoals], ['Penaltis tirados', (s) => s.penShots], ['Tiros parados', (s) => s.saved], ['Tiros que le bloquean', (s) => s.blocked], ['Al palo', (s) => s.post], ['Fuera', (s) => s.out],
   ['Provoca expulsión', (s) => s.exclWon], ['Provoca penalti', (s) => s.penWon], ['Pierde balón', (s) => s.loss], ['Contrafaltas', (s) => s.counter], ['Roba balón', (s) => s.steal], ['Bloquea tiro', (s) => s.blocks], ['Provoca contrafalta', (s) => s.counterWon],
   ['Expulsado', (s) => s.excl], ['Hace penalti', (s) => s.penFoul], ['Exp. definitiva', (s) => s.definitive], ['Amarillas', (s) => s.yellow], ['Rojas', (s) => s.red]];
 const K_COLS = [['Tiros a puerta recibidos', (k) => k.saves + k.conceded], ['Paradas', (k) => k.saves], ['Goles recibidos', (k) => k.conceded], ['% de paradas', (k) => rate(k.saves, k.saves + k.conceded)], ['Penaltis parados', (k) => k.penSaves]];
